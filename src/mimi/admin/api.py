@@ -286,7 +286,7 @@ def create_admin_app(*, repository: AssistantRepository, audit: AuditTrail,
                    diff: dict[str, Any]) -> JSONResponse:
         before_hash = _digest(before)
         challenge_id = repository.create_permission_challenge(
-            CONSOLE_ACTOR, {"kind": kind, "before_hash": before_hash, "change": change},
+            CONSOLE_ACTOR, {"kind": kind, "before_hash": before_hash, "change_hash": _digest(change)},
             before_hash=before_hash,
         )
         append("permission_expansion_challenge_created", "pending", result_code=kind)
@@ -301,7 +301,7 @@ def create_admin_app(*, repository: AssistantRepository, audit: AuditTrail,
             raise HTTPException(422, "challenge_id is required for a permission expansion")
         payload = repository.consume_permission_challenge(CONSOLE_ACTOR, challenge_id)
         # JSON round-trips tuples to lists; compare canonical encodings, not Python types.
-        if (payload.get("kind") != kind or _canonical(payload.get("change")) != _canonical(change)
+        if (payload.get("kind") != kind or payload.get("change_hash") != _digest(change)
                 or payload.get("before_hash") != _digest(before)):
             raise HTTPException(409, "permission challenge does not match the current change")
 
@@ -331,7 +331,10 @@ def create_admin_app(*, repository: AssistantRepository, audit: AuditTrail,
         try:
             affected = []
             # Clearing an override can widen a child; parent changes can widen descendants.
+            affected_ids = {assistant_id, *repository.active_descendants(assistant_id)}
             for item in repository.list_assistants():
+                if item.assistant_id not in affected_ids:
+                    continue
                 before = repository.resolve_config(item.assistant_id)
                 after = repository.resolve_config(item.assistant_id, proposed=(assistant_id, config))
                 if _assistant_expands(before, after):
@@ -372,14 +375,20 @@ def create_admin_app(*, repository: AssistantRepository, audit: AuditTrail,
                  "assistant_id": item.assistant_id, "revision": item.revision}
                 for item in repository.list_bindings(assistant_id=assistant_id)]
 
+    @app.get("/api/bindings/state")
+    def get_binding_state(channel: str, bot_id: str, scope: str, peer_id: str,
+                          _: str = Depends(require)) -> dict[str, Any]:
+        principal = _principal({"channel": channel, "bot_id": bot_id, "scope": scope, "peer_id": peer_id})
+        current, revision = repository.get_binding_state(principal)
+        return {"assistant_id": current.assistant_id if current else None, "revision": revision}
+
     @app.put("/api/bindings")
     def put_binding(body: dict[str, Any], _: str = Depends(require)) -> dict[str, Any]:
         principal = _principal(body)
         target = body.get("assistant_id")
         if not isinstance(target, str):
             raise HTTPException(422, "assistant_id must be text")
-        current = repository.get_binding(principal)
-        revision = current.revision if current else 0
+        current, revision = repository.get_binding_state(principal)
         if type(body.get("expected_revision")) is not int or body["expected_revision"] != revision:
             raise HTTPException(409, "binding revision conflict")
         fingerprint = repository.configuration_fingerprint()

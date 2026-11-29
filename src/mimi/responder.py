@@ -11,7 +11,11 @@ from urllib.parse import urlsplit
 import httpx
 
 from mimi.pipeline import ConversationTurn, ModelReply, ToolCall
-from mimi.sandbox.controlled_http import NetworkPolicyError, PinnedHttpTransport
+from mimi.sandbox.controlled_http import (
+    NetworkPolicyError,
+    PinnedHttpTransport,
+    read_bounded_response,
+)
 
 
 class CompatibleResponder:
@@ -32,7 +36,7 @@ class CompatibleResponder:
         self._client = httpx.AsyncClient(
             transport=transport if transport is not None else PinnedHttpTransport(network_mode=network_mode),
             trust_env=False, follow_redirects=False, timeout=90,
-            headers={"Authorization": "Bearer " + api_key},
+            headers={"Authorization": "Bearer " + api_key, "Accept-Encoding": "identity"},
         )
 
     async def respond(self, turn: ConversationTurn) -> ModelReply:
@@ -63,15 +67,12 @@ class CompatibleResponder:
             payload["tools"] = [{"type": "function", "function": tool} for tool in turn.tools]
         async with self._client.stream("POST", self.endpoint, json=payload) as response:
             response.raise_for_status()
-            chunks = []
-            size = 0
-            async for chunk in response.aiter_bytes():
-                size += len(chunk)
-                if size > 2 * 1024 * 1024:
-                    raise ValueError("model response exceeds size limit")
-                chunks.append(chunk)
+            try:
+                content = await read_bounded_response(response, 2 * 1024 * 1024)
+            except NetworkPolicyError as exc:
+                raise ValueError("model response exceeds size limit or uses unsupported encoding") from exc
         try:
-            data = json.loads(b"".join(chunks))
+            data = json.loads(content)
             message = data["choices"][0]["message"]
             if not isinstance(message, dict):
                 raise ValueError("model message must be an object")

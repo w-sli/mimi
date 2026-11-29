@@ -92,6 +92,10 @@ class OneBotReverseWebSocketServer:
         self.counters = self._dispatcher.counters
         self._connections: dict[tuple[str, ClientRole], OneBotReverseWebSocketClient] = {}
         self._connection_lock = asyncio.Lock()
+        self._close_lock = asyncio.Lock()
+        # This finite set is bounded by configured identities, never inbound IDs.
+        self._replacement_locks = {(bot_id, role): asyncio.Lock()
+                                   for bot_id in self.allowed_bot_ids for role in ClientRole}
         self._closing = False
         self._server: Any = None
 
@@ -158,16 +162,24 @@ class OneBotReverseWebSocketServer:
             dispatcher=self._dispatcher,
         )
         key = (bot_id, role)
-        async with self._connection_lock:
-            if self._closing:
-                await self._close_rejected(websocket, "OneBot server is closing")
-                return
-            previous = self._connections.get(key)
-            if previous is not None:
-                # Serialize close + replacement so two newcomers cannot both survive.
-                await previous.close(reason="replaced by a newer reverse connection")
-            self._connections[key] = client
         try:
+            async with self._replacement_locks[key]:
+                async with self._connection_lock:
+                    closing = self._closing
+                    previous = self._connections.get(key)
+                if closing:
+                    await client.close(code=1008, reason="OneBot server is closing")
+                    return
+                if previous is not None:
+                    # Cancellation cleanup is serialized only for this bot and role.
+                    await previous.close(reason="replaced by a newer reverse connection")
+                async with self._connection_lock:
+                    closing = self._closing
+                    if not closing:
+                        self._connections[key] = client
+                if closing:
+                    await client.close(code=1008, reason="OneBot server is closing")
+                    return
             await client.run()
         finally:
             async with self._connection_lock:
@@ -192,17 +204,20 @@ class OneBotReverseWebSocketServer:
         return await api.call_api(action, params, timeout=timeout)
 
     async def close(self) -> None:
-        async with self._connection_lock:
-            self._closing = True
-            server, self._server = self._server, None
+        # A second shutdown must wait for client cancellation cleanup, rather than
+        # cancelling the shared dispatcher workers while they still await it.
+        async with self._close_lock:
+            async with self._connection_lock:
+                self._closing = True
+                server, self._server = self._server, None
+                if server is not None:
+                    server.close()
+                clients = tuple(self._connections.values())
+                self._connections.clear()
+            await asyncio.gather(*(client.close() for client in clients), return_exceptions=True)
+            await self._dispatcher.close()
             if server is not None:
-                server.close()
-            clients = tuple(self._connections.values())
-            self._connections.clear()
-        await asyncio.gather(*(client.close() for client in clients), return_exceptions=True)
-        await self._dispatcher.close()
-        if server is not None:
-            await server.wait_closed()
+                await server.wait_closed()
 
     @staticmethod
     def _request_headers(websocket: Any) -> Any:

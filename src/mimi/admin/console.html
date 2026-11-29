@@ -424,11 +424,11 @@ dialog{width:min(860px,calc(100% - 30px));max-height:90vh;padding:24px;border:1p
   }
   async function loadBinding() {
     const target = principal('bindingPrincipal');
-    const rows = listData(await api('/api/bindings'),'bindings');
-    const current = rows.find(item => identityKey(normalizePrincipal(item.principal)) === identityKey(target));
-    state.binding = {principal:target,current:current || null,revision:current ? current.revision : 0};
-    $('bindingRevision').textContent = state.binding.revision + (current ? '' : '（尚未绑定）');
-    if (current) $('bindingAssistant').value = current.assistant_id;
+    const current = await api('/api/bindings/state' + query(target));
+    if (!current || !Number.isInteger(current.revision) || current.revision < 0) throw new Error('绑定修订号无效，请重新读取。');
+    state.binding = {principal:target,current:current.assistant_id ? current : null,revision:current.revision};
+    $('bindingRevision').textContent = state.binding.revision + (current.assistant_id ? '' : '（尚未绑定）');
+    if (current.assistant_id) $('bindingAssistant').value = current.assistant_id;
     $('saveBinding').disabled = false;
   }
   async function refreshBindings() {

@@ -27,6 +27,7 @@ REQUIRED_API_PATHS = (
     "/api/password",
     "/api/assistants",
     "/api/bindings",
+    "/api/bindings/state",
     "/api/owners",
     "/api/global-owners",
     "/api/policies/group",
@@ -217,3 +218,37 @@ def test_global_owner_buttons_reach_the_put_endpoint():
     cancelled = json.loads(cancel.stdout)
     assert [call[1:3] for call in cancelled["calls"] if call[0] == "mutate"] == [
         ["PUT", "/api/global-owners"]]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is unavailable for a behavior check")
+def test_binding_editor_submits_monotonic_unbound_revision(tmp_path):
+    script = _script_source()
+    submit = re.search(r"onSubmit\('bindingForm',async \(\) => \{.*?\n  \}\);", script, re.S)
+    assert submit is not None
+    harness = "\n".join([
+        "const state = {}; const elements = {}; let save; const calls = [];",
+        "function $(id) { return elements[id] ||= {}; }",
+        "function principal() { return {channel:'onebot',bot_id:'bot1',scope:'group',peer_id:'g1'}; }",
+        "function query(p) { return '?' + new URLSearchParams(p); }",
+        "function identityKey(p) { return JSON.stringify(p); }",
+        "function assistantId() { return 'target'; }",
+        "async function api(path) { calls.push(path); return {assistant_id:null,revision:2}; }",
+        "async function mutate(path,method,payload) { calls.push({path,method,payload}); }",
+        "async function refreshBindings() {} function status() {}",
+        "function onSubmit(id,callback) { save = callback; }",
+        _function_source(script, "loadBinding"),
+        submit.group(0),
+        "(async () => { await loadBinding(); await save();",
+        " console.log(JSON.stringify({calls,state,disabled:$('saveBinding').disabled}));",
+        "})().catch(error => { console.error(error); process.exitCode = 1; });",
+    ])
+    path = tmp_path / "binding.js"
+    path.write_text(harness, encoding="utf-8")
+    result = subprocess.run(["node", str(path)], capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+    data = json.loads(result.stdout)
+    assert data["state"]["binding"]["revision"] == 2 and data["disabled"] is False
+    mutation = next(item for item in data["calls"] if isinstance(item, dict))
+    assert mutation["method"] == "PUT" and mutation["payload"]["expected_revision"] == 2
+    assert all(path.startswith("/api/bindings/state?") for path in data["calls"]
+               if isinstance(path, str))

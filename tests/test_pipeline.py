@@ -336,6 +336,139 @@ async def test_result_delivery_failure_never_rewrites_a_successful_execution(set
     assert pipeline.transport.sent[-1][1] == "已同意并执行该操作"
 
 
+@pytest.mark.parametrize("outcome", ["success", "failed", "unknown"])
+@pytest.mark.parametrize("revoked", [False, True])
+async def test_owner_notice_delivery_failure_is_audited_without_rewriting_the_execution(
+        setup, monkeypatch, outcome, revoked):
+    pipeline, repo, assistant, model, _, calls = setup
+    origin = message().principal
+    owner = Actor("onebot", "owner")
+    repo.set_principal_owner(origin, owner, enabled=True)
+    owner_chat = PrincipalKey("onebot", "bot1", "private", "owner")
+    pipeline.transport = DeliveryFailingTransport(owner_chat)
+    model.call_tool = "shell"
+    assert await pipeline.handle_message(message()) == "approval_required"
+    pipeline.transport.armed = True
+    before = len(pipeline.transport.sent)
+    store = pipeline.memory_store(assistant.assistant_id)
+    snapshot = store.capture_session(origin)
+    history = store.load(snapshot)
+    record = pipeline.approvals.get_by_id(pipeline.approvals.list_by_state("pending")[0]["approval_id"])
+
+    async def command(_definition, context, _arguments):
+        calls.append(context)
+        if revoked:
+            repo.set_personal_policy(context.actor, denied_tools=frozenset(), chat_banned=True)
+        if outcome == "unknown":
+            raise TimeoutError("synthetic timeout after execution")
+        return {"exit_code": 1 if outcome == "failed" else 0,
+                "stdout": "SYNTHETIC_PRIVATE_TOOL_RESULT", "stderr": ""}
+
+    monkeypatch.setattr(pipeline.tools, "_run_handler", command)
+    approval = message(actor="owner", scope="private", text=f"/审批 {record.approval_id} 允许")
+    expected = "unknown" if outcome == "unknown" else (
+        "executed_after_authority_change" if revoked else "executed")
+    assert await pipeline.handle_message(approval) == expected
+    assert len(calls) == 1
+    if revoked:
+        assert pipeline.transport.sent[before:] == []
+        assert store.load(snapshot) == history
+    elif outcome != "unknown":
+        assert any(principal == origin and "SYNTHETIC_PRIVATE_TOOL_RESULT" in text
+                   for principal, text, _ in pipeline.transport.sent[before:])
+    stored = pipeline.approvals.get_by_id(record.approval_id)
+    assert (stored.state, stored.result_code) == ("consumed", outcome)
+    events = [item["event"] for item in pipeline.audit.read(origin)]
+    actions = [event["action"] for event in events]
+    terminal = "approval_execution_unknown" if outcome == "unknown" else "approved_tool_execution"
+    assert actions.count(terminal) == 1
+    failures = [event for event in events if event["action"] == "approval_result_delivery_failed"]
+    assert len(failures) == 1
+    assert failures[0]["approval_id"] == record.approval_id
+    assert failures[0]["result_code"] == "transport_unavailable"
+    assert "approval_execution_failed" not in actions
+    assert await pipeline.handle_message(approval) == "denied"
+    assert len(calls) == 1
+    assert pipeline.approvals.get_by_id(record.approval_id).result_code == outcome
+
+
+@pytest.mark.parametrize("change", [
+    "binding", "unbind", "mute", "chat_ban", "tool_ban", "group_tools", "session", "assistant",
+])
+@pytest.mark.parametrize("outcome", ["success", "failed", "unknown"])
+async def test_revocation_during_approved_execution_withholds_result_and_history(
+        setup, monkeypatch, change, outcome):
+    pipeline, repo, assistant, model, transport, _ = setup
+    origin = message().principal
+    owner = Actor("onebot", "owner")
+    repo.set_principal_owner(origin, owner, enabled=True)
+    other = repo.create_assistant("B", AssistantConfig(tools=()))
+    model.call_tool = "shell"
+    assert await pipeline.handle_message(message()) == "approval_required"
+    record = pipeline.approvals.list_by_state("pending")[0]
+    approval_id = record["approval_id"]
+    store = pipeline.memory_store(assistant.assistant_id)
+    snapshot = store.capture_session(origin)
+    history = store.load(snapshot)
+    before = len(transport.sent)
+    entered, release = asyncio.Event(), asyncio.Event()
+    executions = []
+
+    async def slow_command(*_args):
+        executions.append(True)
+        entered.set()
+        await release.wait()
+        if outcome == "unknown":
+            raise TimeoutError("synthetic timeout after execution")
+        return {"exit_code": 1 if outcome == "failed" else 0,
+                "stdout": "SYNTHETIC_PRIVATE_TOOL_RESULT", "stderr": ""}
+
+    monkeypatch.setattr(pipeline.tools, "_run_handler", slow_command)
+    approval = message(actor="owner", scope="private", text=f"/审批 {approval_id} 允许")
+    task = asyncio.create_task(pipeline.handle_message(approval))
+    try:
+        await asyncio.wait_for(entered.wait(), 2)
+        if change == "binding":
+            repo.bind(origin, other.assistant_id)
+        elif change == "unbind":
+            repo.unbind(origin, expected_revision=repo.get_binding(origin).revision)
+        elif change == "mute":
+            repo.set_group_policy(origin, allowed_tools=None, muted=True)
+        elif change == "chat_ban":
+            repo.set_personal_policy(Actor("onebot", "user"), denied_tools=frozenset(),
+                                     chat_banned=True)
+        elif change == "tool_ban":
+            repo.set_personal_policy(Actor("onebot", "user"), denied_tools=frozenset(),
+                                     tools_banned=True)
+        elif change == "group_tools":
+            repo.set_group_policy(origin, allowed_tools=frozenset())
+        elif change == "session":
+            store.clear(snapshot)
+        else:
+            repo.update_assistant(assistant.assistant_id, name="A", config=AssistantConfig(tools=()),
+                                  expected_revision=assistant.revision)
+        release.set()
+        status = await asyncio.wait_for(task, 3)
+    finally:
+        release.set()
+        if not task.done():
+            task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+    assert status == ("unknown" if outcome == "unknown" else "executed_after_authority_change")
+    assert not any(principal == origin for principal, _, _ in transport.sent[before:])
+    assert all("SYNTHETIC_PRIVATE_TOOL_RESULT" not in text
+               for _, text, _ in transport.sent[before:])
+    assert store.load(store.capture_session(origin)) == ([] if change == "session" else history)
+    stored = pipeline.approvals.get_by_id(approval_id)
+    assert (stored.state, stored.result_code) == ("consumed", outcome)
+    events = [item["event"] for item in pipeline.audit.read(origin)]
+    action = "approval_execution_unknown" if outcome == "unknown" else "approved_tool_execution"
+    assert sum(event["action"] == action for event in events) == 1
+    assert await pipeline.handle_message(approval) == "denied"
+    assert len(executions) == 1
+    assert pipeline.approvals.get_by_id(approval_id).result_code == outcome
+
+
 async def test_policy_revocation_after_approval_request_cannot_gain_owner_authority(setup):
     pipeline, repo, _, model, transport, calls = setup
     repo.set_owner(Actor("onebot", "owner"), enabled=True)

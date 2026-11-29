@@ -13,6 +13,7 @@ from typing import Any, Protocol
 from mimi.assistant.models import AssistantConfig
 from mimi.assistant.repository import AssistantRepository, AuthorityState
 from mimi.audit.trail import AuditTrail
+from mimi.concurrency import KeyedLockPool, LockPoolFull
 from mimi.memory.store import AssistantMemoryStore, SessionSnapshot
 from mimi.models.identity import Actor, PrincipalKey, RequestContext
 from mimi.onebot.events import ApprovalDecision, OneBotApprovalSignal, OneBotMessageEvent
@@ -166,8 +167,9 @@ class MessagePipeline:
         self.quotas = QuotaManager(self.data_dir / "quotas.sqlite3")
         self.tools = ToolService(registry, approvals, audit, self.authorizer.fresh,
                                  quota_manager=self.quotas, quota_config=self._quota_config)
-        # Fixed striped locks serialize a Principal's conversational history without unbounded locks.
-        self._locks = tuple(asyncio.Lock() for _ in range(128))
+        # Exact Principal keys cannot stall an unrelated hash-colliding conversation.
+        # Entries include waiters, are bounded, and disappear as soon as they become idle.
+        self._locks = KeyedLockPool(max_keys=128)
 
     @property
     def request_budget_seconds(self) -> float:
@@ -203,8 +205,13 @@ class MessagePipeline:
             return await self.handle_approval(OneBotApprovalSignal(
                 event.principal, event.actor, event.approval_command, event.message_id,
             ))
-        async with self._locks[hash(event.principal) % len(self._locks)]:
-            return await self._conversation(event)
+        try:
+            async with self._locks.hold(event.principal):
+                return await self._conversation(event)
+        except LockPoolFull:
+            await self._audit(event.principal, event.actor, "request_denied", "denied",
+                              result_code="principal_capacity")
+            return "overloaded"
 
     async def _conversation(self, event: OneBotMessageEvent) -> str:
         context = None
@@ -439,9 +446,11 @@ class MessagePipeline:
     def _owner_check(self, actor: Actor, principal_key: str) -> bool:
         return actor in self.repository.owners_for(PrincipalKey.from_storage_key(principal_key))
 
-    async def _append_approval_outcome(self, origin: PrincipalKey, record: ApprovalRecord, *,
+    async def _append_approval_outcome(self, context: RequestContext, record: ApprovalRecord, *,
                                        failed: bool = False, unknown: bool = False) -> None:
-        """Tell the next model turn that the approved operation already ran."""
+        """Write the outcome only while the original request still owns this history."""
+        await self.authorizer.ensure_current(context)
+        origin = context.principal
         if self.registry.get(record.tool_name).chat_command_only:
             # Explicit privacy commands and export cursors stay outside shared history.
             return
@@ -464,19 +473,42 @@ class MessagePipeline:
                                        record: ApprovalRecord, value: str, notice: str) -> None:
         """The side effect already happened; transport failures must not rewrite it."""
         failed = False
+        await self.authorizer.ensure_current(context)
         try:
             await self.transport.send_text(origin, value)
         except (ConnectionError, TimeoutError):
             failed = True
-        if signal.principal != origin:
-            try:
-                await self.transport.send_text(signal.principal, notice)
-            except (ConnectionError, TimeoutError):
-                failed = True
+        if signal.principal != origin and not await self._notify_approval_owner(
+                signal, origin, notice):
+            failed = True
         if failed:
             await self._audit(origin, signal.actor, "approval_result_delivery_failed",
                               "failed", context, approval_id=record.approval_id,
                               result_code="transport_unavailable")
+
+    async def _notify_approval_owner(self, signal: OneBotApprovalSignal,
+                                     origin: PrincipalKey, notice: str) -> bool:
+        """Send a body-free status to the owner; report transport failures to the caller.
+
+        After revocation only a still-authorized owner's private channel may receive
+        anything, and the originating group is never used as a fallback.
+        """
+        if not (signal.principal.scope == "private"
+                and signal.principal != origin
+                and await asyncio.to_thread(self._owner_check, signal.actor, origin.storage_key())):
+            return True
+        try:
+            gate = await asyncio.to_thread(self.authorizer.chat_gate,
+                                           signal.principal, signal.actor)
+            if not gate.chat_allowed:
+                return True
+            await self.transport.send_text(signal.principal, notice)
+        except (PermissionError, KeyError, ValueError):
+            # The owner's own channel is no longer usable: nothing was attempted.
+            return True
+        except (ConnectionError, TimeoutError):
+            return False
+        return True
 
     async def _deliver_memory_export(self, context: RequestContext,
                                       signal: OneBotApprovalSignal, record: ApprovalRecord,
@@ -559,48 +591,58 @@ class MessagePipeline:
             if not allowed:
                 await self.transport.send_text(signal.principal, "已拒绝该操作")
                 return "rejected"
-            async with self._locks[hash(origin) % len(self._locks)]:
-                result = await self.tools.execute_approved(record.approval_id, context)
+            async with self._locks.hold(origin):
+                try:
+                    result = await self.tools.execute_approved(record.approval_id, context)
+                except TimeoutError:
+                    # Record the unknown outcome before the next origin turn can
+                    # load history and mistakenly request the same operation again.
+                    try:
+                        await self._append_approval_outcome(context, record, unknown=True)
+                    except PermissionError:
+                        pass
+                    await self._audit(signal.principal, signal.actor, "approval_execution_unknown",
+                                      "failed", context, result_code="execution_outcome_unknown")
+                    notice = "操作结果未知（可能已执行），已记录且不会重试"
+                    if signal.principal != origin:
+                        if not await self._notify_approval_owner(signal, origin, notice):
+                            await self._audit(origin, signal.actor, "approval_result_delivery_failed",
+                                              "failed", context, approval_id=record.approval_id,
+                                              result_code="transport_unavailable")
+                    else:
+                        await self._notify_if_allowed(signal.principal, signal.actor, notice, context)
+                    return "unknown"
                 if (record.tool_name == "memory_export"
                         and self.registry.get(record.tool_name).chat_command_only):
                     return await self._deliver_memory_export(context, signal, record, result.value)
                 value = result.value if isinstance(result.value, str) else json.dumps(
                     result.value, ensure_ascii=False, default=str,
                 )
-                await self._append_approval_outcome(origin, record,
-                                                    failed=result.result_code is not None,
-                                                    unknown=result.result_code == "unknown")
-                # The side effect already happened: authority changes must not hide the
-                # outcome from the requester, but they must be recorded and announced.
+                # Execution is final, but history and delivery still require the
+                # original authority. A revocation must not disclose the tool body.
                 try:
-                    await self.authorizer.ensure_current(context)
-                except PermissionError:
-                    await self._audit(origin, signal.actor, "approval_executed_after_change",
-                                      "success", context, approval_id=record.approval_id)
+                    await self._append_approval_outcome(context, record,
+                                                        failed=result.result_code is not None,
+                                                        unknown=result.result_code == "unknown")
                     await self._deliver_approval_result(
                         context, signal, origin, record, str(value)[:8000],
-                        "已执行该操作，但当前授权状态随后发生了变化")
+                        "已同意，但操作执行失败，已记录" if result.result_code else "已同意并执行该操作")
+                except PermissionError:
+                    await self._audit(origin, signal.actor, "approval_executed_after_change",
+                                      "denied", context, approval_id=record.approval_id,
+                                      result_code="authority_changed")
+                    if not await self._notify_approval_owner(
+                            signal, origin, "操作已执行并记录；授权状态已变化，结果投递已停止，旧审批不会重试"):
+                        await self._audit(origin, signal.actor, "approval_result_delivery_failed",
+                                          "failed", context, approval_id=record.approval_id,
+                                          result_code="transport_unavailable")
                     return "executed_after_authority_change"
-                await self._deliver_approval_result(
-                    context, signal, origin, record, str(value)[:8000],
-                    "已同意，但操作执行失败，已记录" if result.result_code else "已同意并执行该操作")
             return "executed"
         except ApprovalExpired:
             # Expiry is a terminal approval outcome, not a policy denial.
             await self._audit(signal.principal, signal.actor, "approval_expired", "denied", context)
             await self._notify_if_allowed(signal.principal, signal.actor, "该审批已过期，操作未执行")
             return "expired"
-        except TimeoutError:
-            # The approved tool may have partially run: never report a definite failure,
-            # and mark the requester's history so the model cannot silently retry.
-            if record is not None:
-                origin = PrincipalKey.from_storage_key(record.principal_key)
-                await self._append_approval_outcome(origin, record, unknown=True)
-            await self._audit(signal.principal, signal.actor, "approval_execution_unknown",
-                              "failed", context, result_code="execution_outcome_unknown")
-            await self._notify_if_allowed(signal.principal, signal.actor,
-                                          "操作结果未知（可能已执行），已记录且不会重试")
-            return "unknown"
         except (KeyError, ValueError, PermissionError, RuntimeError):
             await self._audit(signal.principal, signal.actor, "approval_denied", "denied", context)
             await self._notify_if_allowed(signal.principal, signal.actor, "暂无权限")

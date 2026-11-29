@@ -156,10 +156,12 @@ class AssistantRepository:
 
     def create_assistant(self, name: str, config: AssistantConfig | None = None) -> Assistant:
         assistant = Assistant.create(name, config or AssistantConfig())
-        if assistant.config.parent_id is not None:
-            self.get_active_assistant(assistant.config.parent_id)
         with db_connection(self.path) as db:
             with transaction(db):
+                # Validate the entire chain under the same writer lock as insertion.
+                # A concurrent parent deactivation must not leave an active orphan.
+                self._resolve_config(db, assistant.assistant_id,
+                                     proposed=(assistant.assistant_id, assistant.config))
                 db.execute(
                     "INSERT INTO assistants VALUES(?,?,?,?,?,?,?)",
                     (assistant.assistant_id, assistant.name, assistant.config.to_json(),
@@ -209,17 +211,16 @@ class AssistantRepository:
         name = name.strip() if isinstance(name, str) else ""
         if not name or len(name) > 160:
             raise ValueError("Assistant name is required (max 160 characters)")
-        if config.parent_id is not None:
-            if config.parent_id == assistant_id:
-                raise ValueError("Assistant cannot inherit from itself")
-            self.get_active_assistant(config.parent_id)
-            self.resolve_config(config.parent_id, proposed=(assistant_id, config))
         now = int(time.time())
         with db_connection(self.path) as db:
             with transaction(db):
                 if (expected_configuration_fingerprint is not None
                         and self._configuration_fingerprint(db) != expected_configuration_fingerprint):
                     raise RuntimeError("inherited configuration changed during confirmation")
+                # A parent edit can also push an existing descendant past the depth
+                # limit; unrelated legacy configurations do not block this edit.
+                for affected_id in {assistant_id, *self._active_descendants(db, assistant_id)}:
+                    self._resolve_config(db, affected_id, proposed=(assistant_id, config))
                 changed = db.execute(
                     "UPDATE assistants SET name=?,config_json=?,revision=revision+1,updated_at=? "
                     "WHERE assistant_id=? AND revision=? AND active=1",
@@ -271,6 +272,10 @@ class AssistantRepository:
                     (int(time.time()), assistant_id),
                 )
 
+    def active_descendants(self, assistant_id: str) -> set[str]:
+        with db_connection(self.path) as db:
+            return self._active_descendants(db, assistant_id)
+
     def resolve_config(
         self,
         assistant_id: str,
@@ -278,7 +283,14 @@ class AssistantRepository:
         proposed: tuple[str, AssistantConfig] | None = None,
         max_depth: int = 16,
     ) -> AssistantConfig:
-        """Resolve field inheritance with cycle and depth checks."""
+        """Resolve field inheritance from one consistent registry snapshot."""
+        with db_connection(self.path) as db, transaction(db, immediate=False):
+            return self._resolve_config(db, assistant_id, proposed=proposed, max_depth=max_depth)
+
+    @classmethod
+    def _resolve_config(cls, db, assistant_id: str, *,
+                        proposed: tuple[str, AssistantConfig] | None = None,
+                        max_depth: int = 16) -> AssistantConfig:
         visiting: set[str] = set()
         cache: dict[str, AssistantConfig] = {}
 
@@ -292,7 +304,9 @@ class AssistantRepository:
             if proposed is not None and current_id == proposed[0]:
                 item = Assistant(current_id, "proposed", proposed[1], 1, True, 0, 0)
             else:
-                item = self.get_active_assistant(current_id)
+                item = cls._assistant(db.execute(
+                    "SELECT * FROM assistants WHERE assistant_id=? AND active=1", (current_id,),
+                ).fetchone())
             visiting.add(current_id)
             if item.config.parent_id:
                 parent = resolve(item.config.parent_id, depth + 1)
@@ -318,10 +332,7 @@ class AssistantRepository:
                     (key, principal.channel, principal.bot_id, principal.scope,
                      principal.peer_id, now),
                 )
-                row = db.execute(
-                    "SELECT revision FROM bindings WHERE principal_key=?", (key,)
-                ).fetchone()
-                old_revision = int(row["revision"]) if row else 0
+                old_revision = self._binding_revision(db, key)
                 if expected_revision is not None and old_revision != expected_revision:
                     raise RuntimeError("Binding revision conflict")
                 if (expected_configuration_fingerprint is not None
@@ -331,9 +342,7 @@ class AssistantRepository:
                                   (assistant_id,)).fetchone():
                     raise KeyError("Assistant is inactive")
                 revision_key = "binding:" + key
-                previous = db.execute("SELECT revision FROM runtime_settings WHERE setting_key=?",
-                                      (revision_key,)).fetchone()
-                revision = max(old_revision, int(previous[0]) if previous else 0) + 1
+                revision = old_revision + 1
                 db.execute("INSERT INTO runtime_settings VALUES(?,'0',?,?) ON CONFLICT(setting_key) "
                            "DO UPDATE SET revision=excluded.revision,updated_at=excluded.updated_at",
                            (revision_key, revision, now))
@@ -365,6 +374,27 @@ class AssistantRepository:
                     "revision=revision+1,updated_at=? WHERE setting_key='policy_revision'",
                     (int(time.time()),),
                 )
+
+    @staticmethod
+    def _binding_revision(db, key: str) -> int:
+        row = db.execute(
+            "SELECT MAX(revision) FROM (SELECT revision FROM bindings WHERE principal_key=? "
+            "UNION ALL SELECT revision FROM runtime_settings WHERE setting_key=?)",
+            (key, "binding:" + key),
+        ).fetchone()
+        return int(row[0] or 0)
+
+    def get_binding_state(self, principal: PrincipalKey) -> tuple[Binding | None, int]:
+        """Include the monotonic tombstone revision when a route has been removed."""
+        key = principal.storage_key()
+        with db_connection(self.path) as db, transaction(db, immediate=False):
+            row = db.execute(
+                "SELECT assistant_id,revision,updated_at FROM bindings WHERE principal_key=?", (key,),
+            ).fetchone()
+            revision = self._binding_revision(db, key)
+        binding = (Binding(principal, row["assistant_id"], int(row["revision"]), int(row["updated_at"]))
+                   if row else None)
+        return binding, revision
 
     def get_binding(self, principal: PrincipalKey) -> Binding | None:
         with db_connection(self.path) as db:

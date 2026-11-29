@@ -80,17 +80,27 @@ class _PinnedBackend(httpcore.AsyncNetworkBackend):
                           local_address: str | None = None,
                           socket_options: Any = None) -> httpcore.AsyncNetworkStream:
         _require_controlled(self._network_mode)
-        addresses = _validate_addresses(await self._resolver(host, port))
-        last_error: OSError | None = None
-        for address in addresses:
-            _require_controlled(self._network_mode)
-            try:
-                return await self._backend.connect_tcp(
-                    address, port, timeout=timeout, local_address=local_address,
-                    socket_options=socket_options,
-                )
-            except OSError as exc:
-                last_error = exc
+        loop = asyncio.get_running_loop()
+        deadline = None if timeout is None else loop.time() + timeout
+        last_error: Exception | None = None
+        try:
+            # DNS and all verified alternatives share one connection budget.
+            async with asyncio.timeout_at(deadline):
+                addresses = _validate_addresses(await self._resolver(host, port))
+                for address in addresses:
+                    _require_controlled(self._network_mode)
+                    remaining = None if deadline is None else deadline - loop.time()
+                    if remaining is not None and remaining <= 0:
+                        raise httpcore.ConnectTimeout("connection budget exhausted") from last_error
+                    try:
+                        return await self._backend.connect_tcp(
+                            address, port, timeout=remaining, local_address=local_address,
+                            socket_options=socket_options,
+                        )
+                    except (OSError, httpcore.ConnectError, httpcore.ConnectTimeout) as exc:
+                        last_error = exc
+        except TimeoutError as exc:
+            raise httpcore.ConnectTimeout("connection budget exhausted") from exc
         if last_error is not None:
             raise last_error
         raise NetworkPolicyError("no permitted destination address")
@@ -155,6 +165,29 @@ class PinnedHttpTransport(httpx.AsyncBaseTransport):
 
     async def aclose(self) -> None:
         await self._pool.aclose()
+
+
+async def read_bounded_response(response: httpx.Response, limit: int) -> bytes:
+    """Read identity bytes only; reject compression before invoking any decoder."""
+    encodings = response.headers.get("content-encoding", "identity").lower().split(",")
+    if any(encoding.strip() != "identity" for encoding in encodings):
+        raise NetworkPolicyError("compressed response encoding is not supported")
+    declared = response.headers.get("content-length")
+    if declared and declared.isdigit() and int(declared) > limit:
+        raise NetworkPolicyError("response exceeds configured limit")
+    # A trusted injected transport may return an already-buffered identity response.
+    if response.is_stream_consumed:
+        if len(response.content) > limit:
+            raise NetworkPolicyError("response exceeds configured limit")
+        return response.content
+    chunks: list[bytes] = []
+    size = 0
+    async for chunk in response.aiter_raw():
+        if len(chunk) > limit - size:
+            raise NetworkPolicyError("response exceeds configured limit")
+        chunks.append(chunk)
+        size += len(chunk)
+    return b"".join(chunks)
 
 
 class ControlledHttpClient:
@@ -224,9 +257,10 @@ class ControlledHttpClient:
         if not isinstance(body, bytes) or len(body) > self.max_request_bytes:
             raise NetworkPolicyError("request body exceeds configured limit")
         current = self._validate_url(url)
-        request_headers = dict(headers or {})
-        if any(key.lower() in {"host", "proxy-authorization"} for key in request_headers):
+        request_headers = httpx.Headers(headers or {})
+        if any(key in request_headers for key in ("host", "proxy-authorization")):
             raise NetworkPolicyError("caller-supplied Host/proxy headers are denied")
+        request_headers["Accept-Encoding"] = "identity"
 
         for redirect_index in range(self.max_redirects + 1):
             _require_controlled(self._network_mode)
@@ -250,17 +284,8 @@ class ControlledHttpClient:
                         }
                     current = next_url
                     continue
-                declared = response.headers.get("content-length")
-                if declared and declared.isdigit() and int(declared) > self.max_response_bytes:
-                    raise NetworkPolicyError("response exceeds configured limit")
-                chunks: list[bytes] = []
-                size = 0
-                async for chunk in response.aiter_bytes():
-                    size += len(chunk)
-                    if size > self.max_response_bytes:
-                        raise NetworkPolicyError("response exceeds configured limit")
-                    chunks.append(chunk)
-                return response.status_code, response.headers, b"".join(chunks)
+                content = await read_bounded_response(response, self.max_response_bytes)
+                return response.status_code, response.headers, content
         raise NetworkPolicyError("redirect loop")
 
     async def aclose(self) -> None:

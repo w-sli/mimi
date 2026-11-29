@@ -393,6 +393,56 @@ Per Principal 一条独立 JSONL 审计流；短时命令/审批在 SQLite 作�
     移除仍需本人确认；回归用 Node 提取真实函数 + 假 API 验证两条路径都实际发出 PUT、取消确认
     时不发 PUT。证据：`test_console_page.py::test_global_owner_buttons_reach_the_put_endpoint`。
 
+42. **审批执行期间的撤权门控**（第 3.3 节第 8 步的落地）：审批通过后的工具执行若跨越了绑定、
+     群/个人策略、会话 generation 或助手配置的变化，已完成的外部副作用仍保留 `consumed` 终态与
+     `approved_tool_execution` / `approval_execution_unknown` 审计，但结果正文不再发往原主体、
+     也不再写回旧会话；只向仍是该主体所有者的私聊投递不含工具正文的状态，且不回落原群。
+     超时分支的结果未知写回走同一门控。证据：`tests/test_pipeline.py`
+     （8 种授权变化 × success/failed/unknown 共 24 项，含终态、不重放与审计断言）。
+43. **绑定修订号单调化**（第 4 节的补充）：解绑不再把修订号退回 0，而是保留 `binding:<key>`
+     单调水位；`get_binding_state()` 在一致快照内同时返回当前绑定与单调修订号，未绑定状态也
+     暴露该值。控制台从 `/api/bindings/state` 读取，写事务 CAS 与服务端 challenge 使用同一
+     水位，因此“未消费确认 → 绑定 → 解绑 → 旧确认”一律 409。证据：
+     `tests/test_pr1_admin_regressions.py`、`tests/test_console_page.py`。
+44. **继承图完整性在写事务内校验**（第 3.2 节）：创建助手在 `BEGIN IMMEDIATE` 内解析完整有效
+     父链（含深度与环）再插入，父助手并发停用不会产生活动孤儿；更新助手连同全部活动后代一起
+     校验，避免把后代推到 17 层。继承解析改为单一 SQL 快照。管理 API 只解析目标及其活动后代，
+     无关的历史坏配置不再阻塞对有效助手的编辑。证据：`tests/test_pr1_admin_regressions.py`。
+45. **权限挑战只存载荷指纹**（第 4 节）：challenge 落库改为整份规范化 change 的 SHA-256，
+     不再受 16 384 字符载荷上限约束；前端仍拿到完整 before/after 差异。100 000 字符提示词
+     （含中文与 JSON 转义）可正常建 challenge 并确认，篡改任一字符仍 409。证据：
+     `tests/test_pr1_admin_regressions.py`。
+46. **受控 HTTP 地址回退与总预算**（第 5.2 节）：同一主机的全部已验证地址在一次总连接预算内
+     依次尝试，DNS 解析与每次连接共用该预算，首次地址失败不再直接放弃；每次尝试前复核网络
+     mode。httpcore 会把底层 `OSError` 映射为 `ConnectError`/`ConnectTimeout`，因此回退按实际
+     异常类型捕获，而不是只捕 `OSError`。证据：`tests/test_http_resource_boundaries.py`。
+47. **响应分配有界**（第 5.2 节的收紧）：工具与模型客户端统一走 `read_bounded_response`，
+     请求显式 `Accept-Encoding: identity`，非 `identity` 编码在读取正文前拒绝，`aiter_raw`
+     按剩余预算增量判断，超限立即停止并关闭流；不再先自动解压再检查大小。证据同上
+     （16 MiB gzip 响应在 32 KiB 上限下峰值分配 < 1 MiB，且流未被读取）。
+48. **精确 Principal 串行化**（第 3.3 节的补充）：会话串行锁从 128 条哈希条带改为
+     `KeyedLockPool`——按精确 Principal 建条目、引用计数（含等待者）、空闲即回收、键数上限
+     128；超限直接拒绝并审计 `principal_capacity`，不会阻塞无关主体或无限增长。证据：
+     `tests/test_scheduling_isolation.py`（真实 dispatcher→pipeline 装配下的碰撞公平性、取消
+     回收、同主体保序）。
+49. **每 (bot, role) 串行替换**（第 3.1 节）：反向 WS 连接替换的串行化键收敛为
+     `(bot_id, role)`（由允许列表与角色枚举构成的有限集合），全局连接锁只保护短更新；单个 Bot
+     的取消清理不再阻塞其他 Bot 或同 Bot 的其他角色接入。证据：
+     `tests/test_scheduling_isolation.py`。
+50. **审批人状态通知投递失败审计**：发给所有者私聊的状态通知若因断连失败，普通完成、执行中
+     撤权与结果未知分支均写 `approval_result_delivery_failed`，同时保留原有执行终态；通知 helper
+     返回明确的投递结果，每个调用分支均处理失败。证据：`tests/test_pipeline.py`
+     （`test_owner_notice_delivery_failure_is_audited_without_rewriting_the_execution`，
+     success/failed/unknown × 保留/撤回授权，共 6 项，断言执行终态、投递审计、撤权无正文与不重放）。
+51. **审批超时回写保持主体保序**：结果未知的会话标记、审计和状态通知仍在原 Principal 串行锁内
+     完成，下一条消息才可加载历史，避免在未知标记尚未写入时再次请求同一操作。证据：
+     `tests/test_scheduling_isolation.py::test_approval_timeout_history_is_written_before_next_origin_turn`
+     （真实 runtime → 假 WS → dispatcher → pipeline，暂停结果回写时验证下一条消息等待，
+     放行后模型历史含“结果未知、勿自动重试”）。
+52. **并发关闭等待完整清理**：服务端 `close()` 用独立关闭锁串行化；后一个关闭调用等待前一次
+     client 取消清理和 dispatcher 关闭结束，避免重复取消打断 handler 的 `finally`。证据：
+     `tests/test_scheduling_isolation.py::test_concurrent_server_close_waits_for_one_complete_handler_cleanup`。
+
 与需求的已知差距（未宣称完成的部分）：
 
 - FR-3 只要求条数上限、TTL、来源、导出与删除；设计第 6.1 节额外提到的“会话压缩”未实现，
@@ -441,6 +491,9 @@ Per Principal 一条独立 JSONL 审计流；短时命令/审批在 SQLite 作�
 | 个人工具总禁用、旧库迁移、挑战单次消费 | `test_personal_tool_ban.py` |
 | shell 参数/元数据边界、审批链跨主体路径 | `test_shell_argument_boundary.py` |
 | 受控 HTTP 逐跳重定向与响应上限 | `test_controlled_http.py` |
+| 地址回退、连接总预算、响应编码与分配边界 | `test_http_resource_boundaries.py` |
+| 绑定 tombstone、继承事务、挑战指纹、控制台绑定编辑 | `test_pr1_admin_regressions.py` |
+| 真实装配下的主体锁公平性、跨 Bot/角色重连隔离 | `test_scheduling_isolation.py` |
 
 执行：`.venv/bin/pytest -q` 与 `.venv/bin/ruff check .`（全部使用临时目录与假传输）。
 
@@ -474,3 +527,28 @@ Per Principal 一条独立 JSONL 审计流；短时命令/审批在 SQLite 作�
 - README 同步列出两项依赖 Node 的检查；本环境 Node v22.23.5，两项都实际执行。
 - `date -d` 的 `TZ=` 文本仍有间接时区文件语义，跨主体读取依赖 Landlock；参数语法分类
   `_PLAIN` 不替代内核文件边界。
+
+2026-11-29 本地独立审查（N3–N10）修复与验证记录：
+
+- 原始报告、4 个最小复现脚本与续审材料均保存在本地忽略目录 `data/reviews/pr-1-785e8cb/`，不入库。
+  报告结论为 1 项 P1（N3）+ 7 项 P2（N4–N10），本轮逐条复现后全部修复并补正式回归。
+- 新增/修改测试：`tests/test_pr1_admin_regressions.py`（绑定 tombstone、继承事务、挑战指纹、
+  控制台绑定编辑）、`tests/test_http_resource_boundaries.py`（地址回退、连接总预算、编码与分配边界）、
+  `tests/test_scheduling_isolation.py`（真实装配下的锁公平性、跨 Bot/角色重连、超时回写保序与并发关闭）、
+  `tests/test_pipeline.py`（24 项撤权矩阵 + 6 项通知失败审计）、`tests/test_console_page.py`（绑定表单行为）。
+- 前次修复全套验证为 672 passed（216.37 秒）；续审补充第 50–52 项后重跑
+  `PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest -q -p no:cacheprovider`：
+  679 passed、0 skipped、1 条既有 TestClient 弃用警告，退出码 0，78.75 秒；全部临时目录与假传输。
+- `.venv/bin/python -m ruff check --no-cache .` → All checks passed；`.venv/bin/python -m pip check`
+  → No broken requirements found；`git diff --check` → 退出码 0。
+- `.venv/bin/python -m mimi.cli check` → Landlock ABI 4、文件/网络 Landlock 与 seccomp 均可用，
+  `direct_isolated_network=false`，该模式继续拒绝，不降级。
+- 负向对照：此前独立进程内静默吞掉通知失败时，`approval_result_delivery_failed` 计数归 0；
+  本次通知失败矩阵在补齐遗漏前为 4 failed / 2 passed，第 51–52 项新增回归在修复前均失败，
+  修复后相关五文件整合测试为 142 passed，退出码 0，8.79 秒。
+- 此前子代理独立只读复核（N3–N6）四项均 Closed；通知审计退化及续审发现的遗漏均已修复并补测。
+  本次 N7–N10 独立复核均 Closed：HTTP 148 项定向测试通过；并发/审批/接入 142 项定向测试
+  通过（8.82 秒），第 51–52 项审查中新发现的问题已独立重测关闭。最终受审源码与测试哈希稳定，
+  完整复核材料仅保留本地。
+- 未启动真实机器人/管理服务，未连接真实模型或生产；`data/` 仅含本地审查材料，未合并、部署、
+  发布或执行真实数据迁移。
