@@ -1,0 +1,783 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="referrer" content="no-referrer">
+<title>mimi 管理控制台</title>
+<style>
+:root{--ink:#202b3b;--muted:#596779;--line:#d8dee7;--paper:#fff;--back:#f3f5f8;--blue:#204f9a;--red:#a12727;--green:#21633d}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--back);font:15px/1.65 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif}[hidden]{display:none!important}
+header{background:var(--paper);border-bottom:1px solid var(--line);padding:20px max(20px,calc((100% - 1320px)/2))}.topbar,.row,.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.topbar{justify-content:space-between}
+h1{margin:0;font-size:24px;line-height:1.3}h2{margin:0 0 12px;font-size:21px}h3{margin:0 0 10px;font-size:17px}p{margin:8px 0 14px}a{color:var(--blue)}main{max-width:1360px;margin:auto;padding:20px}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:20px;margin-bottom:18px;min-width:0}.auth{max-width:540px;margin:24px auto}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}.grid>.card{margin-bottom:0}.grid+.card{margin-top:18px}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px}.fields>.full{grid-column:1/-1}label{display:block;font-weight:550;margin:10px 0}input,select,textarea{display:block;width:100%;min-width:0;margin-top:5px;padding:9px 10px;color:var(--ink);background:var(--paper);border:1px solid #aeb9c9;border-radius:5px;font:inherit}input[readonly]{background:#f4f6f9}textarea{resize:vertical;min-height:84px}input[type=checkbox]{display:inline-block;width:auto;margin:0 8px 0 0;vertical-align:middle}input[type=file]{padding:6px}
+button{padding:8px 14px;border:1px solid #aeb9c9;border-radius:5px;background:var(--paper);color:var(--ink);font:inherit;cursor:pointer}button:hover:not(:disabled){background:#edf2fa}button.primary{background:var(--blue);border-color:var(--blue);color:#fff}button.primary:hover:not(:disabled){background:#163d7c}button.danger{color:var(--red);border-color:#d6abab}button:disabled{opacity:.5;cursor:not-allowed}:focus-visible{outline:3px solid #6e9bdf;outline-offset:3px}
+.small,.hint{font-size:13px;color:var(--muted)}.hint{margin:6px 0 12px}.mono,code,pre{font-family:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace}code{font-size:.92em;overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.6;background:#f5f7fa;border:1px solid #e0e5ec;border-radius:5px;padding:12px;margin:10px 0;max-height:460px;overflow:auto}
+.status{padding:12px 15px;background:#edf2fa;border:1px solid #c9d7ee;border-radius:6px;margin-bottom:18px;white-space:pre-wrap;overflow-wrap:anywhere}.status[data-kind=error]{color:#7d2020;background:#fff0f0;border-color:#e8bcbc}.status[data-kind=success]{color:var(--green);background:#edf8f0;border-color:#bfdbc8}.notice{border-left:3px solid #91a9cd;padding:8px 12px;background:#f5f8fd}
+nav{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 18px;padding:12px;border:1px solid var(--line);background:var(--paper);border-radius:8px}nav button{padding:7px 12px}nav button[aria-current=page]{color:#fff;background:var(--blue);border-color:var(--blue)}
+.table-wrap{width:100%;overflow:auto;border:1px solid var(--line);border-radius:5px;margin:12px 0}table{width:100%;border-collapse:collapse;font-size:13px;text-align:left}th,td{padding:10px;border-bottom:1px solid #e7ebf1;vertical-align:top;overflow-wrap:anywhere;max-width:420px}th{background:#f5f7fa;font-weight:600;white-space:nowrap}tr:last-child td{border-bottom:0}td pre{max-height:240px;margin:0;min-width:200px}td .toolbar{min-width:95px}td button{font-size:13px;padding:5px 9px}details{margin:10px 0}summary{cursor:pointer;color:var(--blue)}output{overflow-wrap:anywhere}.principal-fields{margin:6px 0 12px}.principal-fields label{margin:4px 0}
+dialog{width:min(860px,calc(100% - 30px));max-height:90vh;padding:24px;border:1px solid #aeb9c9;border-radius:8px;color:var(--ink)}dialog::backdrop{background:rgba(20,30,48,.5)}dialog pre{max-height:46vh}dialog .toolbar{justify-content:flex-end}.busy{opacity:.7}.empty{color:var(--muted);padding:14px 0}footer{max-width:1320px;margin:15px auto 30px;padding:0 20px;font-size:12px;color:var(--muted)}
+@media(max-width:900px){.grid{grid-template-columns:1fr}}@media(max-width:540px){main{padding:12px}.card{padding:15px}.fields{grid-template-columns:1fr}header{padding:16px}nav{gap:5px;padding:8px}nav button{padding:6px 9px}}
+</style>
+</head>
+<body>
+<header><div class="topbar"><div><h1>mimi 管理控制台</h1><div class="small">助手、主体与权限管理</div></div><div class="row"><span id="sessionSummary" class="small">未登录</span><button id="logoutButton" type="button" hidden>退出登录</button></div></div></header>
+<main>
+<div id="statusMessage" class="status" role="status" aria-live="polite">正在检查管理服务…</div>
+<noscript><div class="status" data-kind="error">此控制台需要浏览器启用 JavaScript。</div></noscript>
+<div id="authScreen" class="auth">
+<section id="setupCard" class="card" hidden><h2>首次设置</h2><p>为本机管理控制台设置密码。系统没有默认密码；密码需为 12–256 个字符，首尾不可含空白。</p><form id="setupForm"><label>管理密码<input id="setupPassword" type="password" autocomplete="new-password" minlength="12" maxlength="256" required></label><label>再次输入密码<input id="setupPasswordAgain" type="password" autocomplete="new-password" minlength="12" maxlength="256" required></label><button class="primary" type="submit">设置密码</button></form></section>
+<section id="loginCard" class="card" hidden><h2>管理员登录</h2><p class="hint">登录令牌只保存在当前页面内存中。刷新页面、退出或修改密码后需重新登录。</p><form id="loginForm"><label>管理密码<input id="loginPassword" type="password" autocomplete="current-password" maxlength="256" required></label><button class="primary" type="submit">登录</button></form></section>
+<button id="checkStatusButton" type="button">重新检查服务状态</button>
+</div>
+<div id="consoleScreen" hidden>
+<nav aria-label="管理分区">
+<button type="button" data-tab="assistants" aria-current="page">助手</button><button type="button" data-tab="bindings">主体绑定</button><button type="button" data-tab="owners">主体所有者</button><button type="button" data-tab="policies">群 / 个人政策</button><button type="button" data-tab="network">网络与配额</button><button type="button" data-tab="approvals">执行审批（只读）</button><button type="button" data-tab="memory">长期记忆</button><button type="button" data-tab="sessions">短期会话</button><button type="button" data-tab="rules">固定规则与模板</button><button type="button" data-tab="audit">审计</button><button type="button" data-tab="migration">迁移预览</button><button type="button" data-tab="account">账户</button>
+</nav>
+<section id="tab-assistants" data-panel="assistants">
+<div class="grid">
+<div class="card"><h2>助手列表</h2><p class="hint">Assistant 拥有人格、能力配置与长期记忆；Bot 仅负责接入。多个群或私聊可绑定同一助手。</p><div class="toolbar"><button id="refreshAssistants" type="button">刷新列表</button><button id="newAssistant" type="button">新建助手</button></div><div id="assistantList" data-private-output></div></div>
+<div class="card"><h2 id="assistantEditorTitle">新建助手</h2><form id="assistantForm">
+<label>助手名称<input id="assistantName" maxlength="160" required></label><div class="fields"><label>助手 ID<input id="assistantId" class="mono" readonly placeholder="创建后生成"></label><label>已读取修订号<input id="assistantRevision" readonly placeholder="新建"></label></div><label>配置 JSON<textarea id="assistantConfig" class="mono" rows="17" spellcheck="false" required></textarea></label>
+<div class="toolbar"><button id="saveAssistant" class="primary" type="submit">创建助手</button><button id="previewInheritance" type="button">预览继承结果</button><button id="deactivateAssistant" class="danger" type="button" disabled>停用助手</button></div></form>
+<details><summary>配置字段与继承说明</summary><p class="small"><code>parent_id</code> 指向父助手。其余字段设为 <code>null</code> 或省略表示继承；<code>[]</code> 明确清空工具或路径集合。空字符串提示词会覆盖父提示词。父助手变更会影响后代，保存时由服务端核查影响与权限扩大。</p><p class="small"><code>system_prompt</code>：提示词；<code>tools</code>：工具名数组；<code>readable_roots</code>：只读绝对路径数组；<code>writable_roots</code> 必须为空（可写目录固定为本主体工作区）；<code>sandbox_mode</code>：read-only / workspace-write / danger-full-access。</p><p class="small"><code>max_runtime_seconds</code>：1–3600 秒；<code>max_memory_mb</code>：32–16384 MB；<code>max_concurrent</code>：1–256；<code>daily_calls</code>：1–10000000。根助手未设置的资源限制使用运行时默认值（120 秒、512 MB、2 并发、每日 500 次）。</p><p class="small">继承预览由当前列表计算；实际生效结果、可用工具与沙箱能力以服务端为准。保存使用读取的修订号；冲突后请重新读取，核对后再保存。</p></details>
+<pre id="inheritancePreview" data-private-output hidden></pre></div>
+</div></section>
+<section id="tab-bindings" data-panel="bindings" hidden><div class="card"><h2>主体绑定</h2><p class="hint">主体由 channel + bot_id + scope + peer_id 唯一确定。scope 为群或私聊；群成员不是主体。切换助手不会复制旧助手的记忆或会话。</p><form id="bindingForm"><div id="bindingPrincipal" class="principal-fields"></div><label>目标助手<select id="bindingAssistant" data-assistant-select required></select></label><p class="small">已读取修订号：<output id="bindingRevision">尚未读取</output></p><div class="toolbar"><button id="loadBinding" type="button">读取此主体绑定</button><button id="saveBinding" class="primary" type="submit" disabled>保存 / 切换绑定</button><button id="refreshBindings" type="button">刷新全部绑定</button></div></form><div id="bindingList" data-private-output></div></div></section>
+<section id="tab-owners" data-panel="owners" hidden><div class="card"><h2>主体所有者</h2><p class="hint">所有者只针对所选群或私聊主体，能绕过该主体的群 / 个人限制与静音，但仍受助手能力、系统沙箱和配额约束。高风险执行须由该主体所有者在聊天中批准。新增所有者需本人核对权限扩大差异。</p><form id="ownerForm"><div id="ownerPrincipal" class="principal-fields"></div><button id="loadOwners" type="button">读取此主体的所有者</button><div id="ownerList" data-private-output></div><div class="fields"><label>所有者平台 channel<input id="ownerActorChannel" value="onebot" maxlength="40" required></label><label>所有者身份 actor_id<input id="ownerActorId" maxlength="128" required></label></div><label>变更<select id="ownerEnabled"><option value="true">添加 / 保留为所有者</option><option value="false">移除所有者身份</option></select></label><button class="primary" type="submit">提交所有者变更</button></form>
+<h3>平台全局所有者</h3><p class="hint">全局所有者对同一接入平台的所有主体都拥有所有者豁免；新增属于权限扩大，需本人核对后确认，移除立即生效。全局所有者不能从单个主体移除。</p>
+<div class="fields"><label>所有者平台 channel<input id="globalOwnerChannel" value="onebot" maxlength="40" required></label><label>所有者身份 actor_id<input id="globalOwnerActor" maxlength="128" required></label></div>
+<div class="toolbar"><button id="loadGlobalOwners" type="button">读取全局所有者</button><button id="addGlobalOwner" class="primary" type="button">添加为全局所有者</button><button id="removeGlobalOwner" class="danger" type="button">移除全局所有者</button></div>
+<div id="globalOwnerList" data-private-output></div>
+</div></section>
+<section id="tab-policies" data-panel="policies" hidden><div class="grid">
+<div class="card"><h2>群 / 主体政策</h2><p class="hint">作用于所选主体。工具集合为 <code>null</code> 时无额外限制，<code>[]</code> 为全部禁用；所有者豁免此层，但不豁免助手边界。请先读取再编辑。</p><form id="groupPolicyForm"><div id="groupPrincipal" class="principal-fields"></div><button id="loadGroupPolicy" type="button">读取政策</button><label>允许的工具（JSON 数组或 null）<textarea id="groupAllowedTools" class="mono" rows="3" spellcheck="false">null</textarea></label><label><input id="groupChatEnabled" type="checkbox" checked>允许聊天</label><label><input id="groupMuted" type="checkbox">主体静音</label><p class="small">修订号：<output id="groupPolicyRevision">尚未读取</output></p><button id="saveGroupPolicy" class="primary" type="submit" disabled>保存主体政策</button></form></div>
+<div class="card"><h2>个人政策</h2><p class="hint">按 channel + actor_id 识别真实发送者，跨群生效。个人限制只约束该发送者，不改写同群其他人的权限或共享助手状态。</p><form id="personalPolicyForm"><div class="fields"><label>平台 channel<input id="personalChannel" value="onebot" maxlength="40" required></label><label>发送者 actor_id<input id="personalActorId" maxlength="128" required></label></div><button id="loadPersonalPolicy" type="button">读取政策</button><label>禁止的工具（JSON 数组）<textarea id="personalDeniedTools" class="mono" rows="3" spellcheck="false">[]</textarea></label><label><input id="personalToolsBanned" type="checkbox">禁止此发送者使用全部工具（保留纯聊天；包含以后新增的工具）</label><label><input id="personalChatBanned" type="checkbox">禁止此发送者聊天</label><p class="small">修订号：<output id="personalPolicyRevision">尚未读取</output></p><button id="savePersonalPolicy" class="primary" type="submit" disabled>保存个人政策</button></form></div>
+</div></section>
+<section id="tab-network" data-panel="network" hidden><div class="grid">
+<div class="card"><h2>全局网络</h2><p class="hint">网络模式作用于全部助手。controlled 仅允许受 SSRF 防护的 HTTP/HTTPS 客户端；命令子进程仍禁网。direct_isolated 需要宿主机通过网络隔离能力检测。</p><form id="networkForm"><button id="loadNetwork" type="button">读取当前模式</button><label>全局模式<select id="networkMode"><option value="disabled">disabled · 全部禁网</option><option value="controlled">controlled · 受控 HTTP/HTTPS</option><option value="direct_isolated">direct_isolated · 宿主机隔离网络</option></select></label><p class="small">修订号：<output id="networkRevision">尚未读取</output></p><button id="saveNetwork" class="primary" type="submit" disabled>保存网络模式</button></form></div>
+<div class="card"><h2>资源与用量</h2><p class="hint">按助手与主体查询当日调用、并发与资源上限。日计数按 UTC 日期结算；本区只查询，用量限制在助手配置中修改。</p><form id="quotaForm"><label>助手<select id="quotaAssistant" data-assistant-select required></select></label><div id="quotaPrincipal" class="principal-fields"></div><button class="primary" type="submit">查询配额</button></form><pre id="quotaResult" data-private-output hidden></pre></div>
+</div></section>
+<section id="tab-approvals" data-panel="approvals" hidden><div class="card"><h2>高风险执行审批 · 只读</h2><p class="notice">后台只展示审批状态，不能批准或执行操作。请由主体所有者在聊天中引用原审批卡回复 <code>/同意</code> 或 <code>/拒绝</code>，或发送 <code>/审批 审批ID 允许|拒绝</code>。审批绑定原操作摘要、权限与会话版本，只使用一次，过期视为拒绝。</p><form id="approvalForm" class="row"><label>状态<select id="approvalState"><option value="pending">pending · 待批准</option><option value="approved">approved · 已批准</option><option value="rejected">rejected · 已拒绝</option><option value="expired">expired · 已过期</option><option value="executing">executing · 执行中</option><option value="consumed">consumed · 已消费</option><option value="invalidated">invalidated · 已失效</option></select></label><button type="submit">读取列表</button></form><p class="hint">列表展示服务端返回的最近一批记录（默认最多 100 项），仅含操作元数据和参数摘要。</p><div id="approvalList" data-private-output></div></div></section>
+<section id="tab-memory" data-panel="memory" hidden>
+<div class="card"><h2>助手长期记忆</h2><p class="hint">同一助手的长期记忆跨绑定主体共享；短期会话仍按主体隔离。普通记忆不会改写固定规则或模板。列表与搜索可能受服务端条数上限约束，完整导出请使用下载按钮。</p><form id="memoryForm"><div class="fields"><label>助手<select id="memoryAssistant" data-assistant-select required></select></label><label>内容查询（留空列出记忆）<input id="memoryQuery" maxlength="1000"></label></div><div class="toolbar"><button class="primary" type="submit">查询记忆</button><button id="exportMemory" type="button">导出 JSON</button><button id="loadProposals" type="button">读取候选记忆</button></div></form><div id="memoryList" data-private-output></div></div>
+<div class="card"><h2>待确认的记忆候选</h2><p class="hint">候选在确认前不会进入长期记忆搜索。核对内容及来源后，明确接受或拒绝；服务端验证权限与有效期。此处的记忆确认与高风险工具执行审批互相独立。</p><div id="proposalList" data-private-output></div></div></section>
+<section id="tab-sessions" data-panel="sessions" hidden><div class="card"><h2>主体短期会话</h2><p class="hint">历史按助手、Bot、群 / 私聊和会话隔离。私聊可创建与切换会话；群仅有 main 会话。清空会话会立即使在途请求和旧审批失效；切换与删除使用已读取的 generation 防止并发覆盖。导出包含对话原文，请妥善保存。</p><form id="sessionsForm"><label>助手<select id="sessionsAssistant" data-assistant-select required></select></label><div id="sessionsPrincipal" class="principal-fields"></div><div class="toolbar"><button class="primary" type="submit">读取会话</button><button id="createSession" type="button" disabled>新建私聊会话</button></div></form><div id="sessionsList" data-private-output></div></div></section>
+<section id="tab-rules" data-panel="rules" hidden>
+<div class="card"><h2>固定规则与 DOCX 模板</h2><p class="hint">版本一经创建不可覆盖。先上传暂存版本，再核对版本 ID 与 SHA-256，显式确认启用。任务按 task_type 确定性加载规则 / 模板，不通过普通记忆检索。</p><form id="artifactContextForm" class="fields"><label>助手<select id="artifactAssistant" data-assistant-select required></select></label><label>任务类型 task_type<input id="artifactTaskType" value="document" pattern="[a-z][a-z0-9_-]{0,63}" maxlength="64" required></label><div class="full toolbar"><button type="submit">读取此任务的版本</button></div></form><div id="artifactList" data-private-output></div></div>
+<div class="grid"><div class="card"><h3>暂存新规则版本</h3><form id="stageRuleForm"><label>来源说明<input id="ruleSource" value="管理控制台" maxlength="500" required></label><label>规则正文<textarea id="ruleText" rows="8" maxlength="100000" required></textarea></label><label>必需章节（每行一项，可留空）<textarea id="ruleHeadings" rows="3"></textarea></label><button class="primary" type="submit">上传并暂存规则</button></form></div><div class="card"><h3>暂存新模板版本</h3><p class="hint">选择 .docx 文件（不超过 8 MiB）。服务端校验包结构、XML、外部关系与哈希。上传不等于启用。</p><form id="stageTemplateForm"><label>来源说明<input id="templateSource" value="管理控制台上传" maxlength="500" required></label><label>DOCX 模板<input id="templateFile" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required></label><button class="primary" type="submit">上传并暂存模板</button></form></div></div>
+<div class="card"><h3>确认启用版本</h3><form id="activateArtifactForm"><div class="fields"><label>规则版本<select id="activateRule" required></select></label><label>模板版本<select id="activateTemplate"><option value="">不使用模板</option></select></label></div><label>当前启用修订号 expected_revision<input id="artifactRevision" type="number" min="0" step="1" value="0" required></label><p id="artifactRevisionHint" class="hint">首次启用填 0。若接口未返回当前启用状态，请填已知修订号；版本冲突时不会自动重试。</p><pre id="artifactHashes" data-private-output>请先读取版本并选择要启用的规则与模板。</pre><label><input id="artifactHashConfirmed" type="checkbox" required>我已核对上方版本 ID 与完整 SHA-256，确认启用所选版本</label><button id="activateArtifactButton" class="primary" type="submit" disabled>核对并启用</button></form><pre id="artifactActivationResult" data-private-output hidden></pre></div>
+</section>
+<section id="tab-audit" data-panel="audit" hidden>
+<div class="card"><h2>审计检索</h2><form id="auditForm"><div id="auditPrincipal" class="principal-fields"></div><div class="fields"><label>起始时间（本机时区）<input id="auditSince" type="datetime-local" step="1"></label><label>结束时间（本机时区）<input id="auditUntil" type="datetime-local" step="1"></label><label>工具名 tool（精确匹配，可留空）<input id="auditTool" maxlength="64"></label><label>返回上限<input id="auditLimit" type="number" min="1" max="1000" step="1" value="200" required></label></div><div class="toolbar"><button class="primary" type="submit">检索审计</button><button id="useConsoleAudit" type="button">填入控制台审计主体</button></div></form><p id="auditScopeHint" class="hint">时间显示使用本机时区；筛选结果限于 API 返回的记录范围。</p><p id="auditVerification" data-private-output></p><div id="auditList" data-private-output></div></div>
+<div class="grid"><div class="card"><h3>审计保留期</h3><form id="retentionForm"><button id="loadRetention" type="button">读取保留配置</button><label>保留天数<input id="retentionDays" type="number" min="1" step="1" required></label><button class="primary" type="submit">保存保留天数</button></form><pre id="retentionResult" data-private-output hidden></pre></div><div class="card"><h3>清理过期审计</h3><p>按已保存的保留期清理过期审计。清理前会再次展示当前配置并要求明确确认。</p><button id="pruneAudit" class="danger" type="button">检查配置并清理…</button><pre id="pruneResult" data-private-output hidden></pre></div></div>
+</section>
+<section id="tab-migration" data-panel="migration" hidden><div class="card"><h2>BotConfig 迁移预览</h2><p class="notice">此操作只生成 Assistant / Principal / Binding 映射预览，不写入绑定、主体或记忆。群成员仅作为政策身份，不创建主体；普通记忆不会升级成固定规则。真实迁移需另行授权、备份与报告。</p><form id="migrationForm"><label>从本地 JSON 文件载入（可选）<input id="migrationFile" type="file" accept=".json,application/json"></label><label>旧配置 JSON<textarea id="migrationPayload" class="mono" rows="15" spellcheck="false" required>{
+  "bots": [
+    {
+      "bot_id": "example_bot", "channel": "onebot", "preset_id": "example_persona",
+      "preset": {"name": "示例助手", "persona": "示例提示词", "tools": []},
+      "groups": [{"peer_id": "example_group"}], "privates": []
+    }
+  ]
+}</textarea></label><button class="primary" type="submit">仅生成预览</button></form><pre id="migrationResult" data-private-output hidden></pre></div></section>
+<section id="tab-account" data-panel="account" hidden><div class="card auth"><h2>修改管理密码</h2><p class="hint">新密码需为 12–256 个字符，首尾不可含空白。修改成功会使全部已有会话失效，随后需重新登录。</p><form id="passwordForm"><label>当前密码<input id="currentPassword" type="password" autocomplete="current-password" maxlength="256" required></label><label>新密码<input id="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="256" required></label><label>再次输入新密码<input id="newPasswordAgain" type="password" autocomplete="new-password" minlength="12" maxlength="256" required></label><button class="primary" type="submit">修改密码并退出</button></form></div></section>
+</div>
+</main>
+<dialog id="confirmationDialog" aria-labelledby="confirmationTitle" aria-describedby="confirmationExplanation"><h2 id="confirmationTitle">确认变更</h2><p id="confirmationExplanation"></p><pre id="confirmationDetails"></pre><label><input id="confirmationCheckbox" type="checkbox">我已核对以上内容，并以当前登录管理员身份明确确认本次操作</label><div class="toolbar"><button id="cancelConfirmation" type="button">取消</button><button id="acceptConfirmation" class="primary" type="button" disabled>确认本次操作</button></div></dialog>
+<footer>本页面无外部依赖。管理请求只发往提供此页面的同源 /api 接口。</footer>
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const all = selector => Array.from(document.querySelectorAll(selector));
+  const json = value => JSON.stringify(value, null, 2);
+  const enc = value => encodeURIComponent(String(value));
+  const state = {
+    token: '', epoch: 0, expiryTimer: null, busy: false, configured: null,
+    assistants: [], selectedAssistant: null, group: null, personal: null, network: null,
+    owners: null, binding: null, sessions: null, artifacts: [], artifactKey: '', artifactRevision: null, dialogResolve: null
+  };
+  const configFields = ['system_prompt','tools','readable_roots','writable_roots',
+    'max_runtime_seconds','max_memory_mb','max_concurrent','daily_calls','parent_id','sandbox_mode'];
+  const defaultConfig = {
+    system_prompt: '', tools: [], readable_roots: [], writable_roots: [],
+    max_runtime_seconds: 120, max_memory_mb: 512, max_concurrent: 2,
+    daily_calls: 500, parent_id: null, sandbox_mode: 'workspace-write'
+  };
+  class ApiError extends Error {
+    constructor(status, data) {
+      const detail = data && typeof data === 'object' && 'detail' in data ? data.detail : data;
+      super(typeof detail === 'string' ? detail : json(detail));
+      this.name = 'ApiError'; this.status = status; this.data = data;
+    }
+  }
+  class Cancelled extends Error {}
+  function status(message, kind = 'info') {
+    const output = $('statusMessage');
+    output.textContent = message; output.dataset.kind = kind;
+    output.setAttribute('role', kind === 'error' ? 'alert' : 'status');
+  }
+  function displayError(error) {
+    if (error instanceof Cancelled) return;
+    let prefix = '操作失败';
+    if (error instanceof ApiError) {
+      prefix += '（HTTP ' + error.status + '）';
+      if (error.status === 401) prefix = '登录失败或会话已失效';
+      if (error.status === 404) prefix += '：接口或对象不存在，请确认服务端版本与所选对象';
+      if (error.status === 409) prefix += '：状态可能已变化，请重新读取并核对';
+    }
+    status(prefix + '\n' + (error.message || String(error)), 'error');
+  }
+  async function run(task, successMessage) {
+    if (state.busy) return;
+    state.busy = true;
+    for (const id of ['authScreen', 'consoleScreen']) {
+      $(id).inert = true; $(id).classList.add('busy'); $(id).setAttribute('aria-busy', 'true');
+    }
+    status('正在处理，请稍候…');
+    try {
+      await task();
+      if (successMessage) status(successMessage, 'success');
+    } catch (error) { displayError(error); }
+    finally {
+      state.busy = false;
+      for (const id of ['authScreen', 'consoleScreen']) {
+        $(id).inert = false; $(id).classList.remove('busy'); $(id).removeAttribute('aria-busy');
+      }
+    }
+  }
+  function onClick(id, task, successMessage) {
+    $(id).addEventListener('click', () => { void run(task, successMessage); });
+  }
+  function onSubmit(id, task, successMessage) {
+    $(id).addEventListener('submit', event => {
+      event.preventDefault();
+      if ($(id).reportValidity()) void run(task, successMessage);
+    });
+  }
+  function outputJson(id, value) { $(id).textContent = json(value); $(id).hidden = false; }
+  function requiredText(id, label) {
+    const value = $(id).value.trim();
+    if (!value) throw new Error('请填写' + label + '。');
+    return value;
+  }
+  function parseJson(text, label) {
+    try { return JSON.parse(text); }
+    catch (error) { throw new Error(label + '不是有效 JSON：' + error.message); }
+  }
+  function objectJson(id, label) {
+    const value = parseJson($(id).value, label);
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(label + '必须是 JSON 对象。');
+    return value;
+  }
+  function toolList(id, allowNull) {
+    const value = parseJson($(id).value, '工具集合');
+    if (allowNull && value === null) return null;
+    if (!Array.isArray(value) || value.some(item => typeof item !== 'string' || !/^[a-z][a-z0-9_]{0,63}$/.test(item))) {
+      throw new Error('工具集合须为工具名字符串数组' + (allowNull ? '或 null' : '') + '。');
+    }
+    if (new Set(value).size !== value.length) throw new Error('工具集合不能含重复项。');
+    return value;
+  }
+  function integer(id, label, minimum = 0) {
+    const raw = $(id).value.trim(); const value = Number(raw);
+    if (!raw || !Number.isSafeInteger(value) || value < minimum) throw new Error(label + '必须是大于等于 ' + minimum + ' 的整数。');
+    return value;
+  }
+  function dateText(value) {
+    if (value === null || value === undefined || value === '') return '—';
+    const date = new Date(typeof value === 'number' ? value * 1000 : value);
+    return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString('zh-CN', {timeZoneName:'short'});
+  }
+  function element(tag, text, className) {
+    const node = document.createElement(tag);
+    if (text !== undefined) node.textContent = String(text);
+    if (className) node.className = className;
+    return node;
+  }
+  function detail(value) {
+    const node = element('details'); node.append(element('summary','查看 JSON'),element('pre',json(value))); return node;
+  }
+  function action(label, callback, danger = false) {
+    const node = element('button',label); node.type = 'button';
+    if (danger) node.className = 'danger';
+    node.addEventListener('click',() => { void run(callback); }); return node;
+  }
+  function actions(...buttons) { const node = element('div',undefined,'toolbar'); node.append(...buttons); return node; }
+  function table(id, columns, rows, cells, emptyText = '暂无记录。') {
+    const container = $(id); container.replaceChildren();
+    if (!rows.length) { container.append(element('p',emptyText,'empty')); return; }
+    const wrap = element('div',undefined,'table-wrap'); const grid = element('table'); const head = element('thead'); const heading = element('tr');
+    for (const title of columns) { const cell = element('th',title); cell.scope = 'col'; heading.append(cell); }
+    head.append(heading); grid.append(head); const body = element('tbody');
+    for (const row of rows) {
+      const line = element('tr');
+      for (const value of cells(row)) {
+        const cell = element('td');
+        if (value instanceof Node) cell.append(value); else cell.textContent = value === null || value === undefined ? '—' : String(value);
+        line.append(cell);
+      }
+      body.append(line);
+    }
+    grid.append(body); wrap.append(grid); container.append(wrap);
+    container.prepend(element('p','本次返回 ' + rows.length + ' 项。','small'));
+  }
+  function listData(value, key) {
+    const rows = Array.isArray(value) ? value : value && value[key];
+    if (!Array.isArray(rows)) throw new Error('服务端列表格式不符合约定。'); return rows;
+  }
+  function query(values) {
+    const params = new URLSearchParams();
+    for (const [name,value] of Object.entries(values)) if (value !== undefined && value !== null && value !== '') params.set(name,String(value));
+    const suffix = params.toString(); return suffix ? '?' + suffix : '';
+  }
+  async function api(path,{method='GET',body,raw=false,publicRequest=false,contentType}={}) {
+    if (!path.startsWith('/api/') || path.startsWith('//')) throw new Error('只允许同源管理 API。');
+    if ((method === 'GET' || method === 'HEAD') && body !== undefined) throw new Error('GET 请求不能包含 body。');
+    const token = state.token; const epoch = state.epoch;
+    if (!publicRequest && !token) throw new Error('请先登录。');
+    const headers = {Accept:'application/json'};
+    if (!publicRequest) headers.Authorization = 'Bearer ' + token;
+    if (body !== undefined) headers['Content-Type'] = contentType || (raw ? 'application/octet-stream' : 'application/json');
+    let response; let responseText = ''; const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(),30000);
+    try {
+      response = await fetch(path,{method,headers,body:body === undefined ? undefined : raw ? body : JSON.stringify(body),
+        credentials:'omit',cache:'no-store',mode:'same-origin',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal});
+      if (response.status !== 204) responseText = await response.text();
+    } catch (error) {
+      if (epoch !== state.epoch || (!publicRequest && token !== state.token)) throw new Cancelled();
+      if (error.name === 'AbortError') throw new Error('管理请求超过 30 秒未完成。若刚才提交了变更，请先重新读取状态再决定是否重试。');
+      throw new Error('无法连接管理 API。请检查当前服务与连接。\n' + error.message);
+    } finally { clearTimeout(timeout); }
+    if (epoch !== state.epoch || (!publicRequest && token !== state.token)) throw new Cancelled();
+    let data = null;
+    if (responseText) {
+      try { data = JSON.parse(responseText); }
+      catch (_) {
+        if (response.ok) throw new Error('服务端没有返回预期的 JSON。');
+        data = {detail:responseText.slice(0,2000)};
+      }
+    }
+    if (epoch !== state.epoch || (!publicRequest && token !== state.token)) throw new Cancelled();
+    if (!response.ok) {
+      if (response.status === 401 && !publicRequest) clearSession();
+      throw new ApiError(response.status,data);
+    }
+    return data;
+  }
+  function finishConfirmation(accepted) {
+    const resolve = state.dialogResolve; state.dialogResolve = null;
+    if ($('confirmationDialog').open) $('confirmationDialog').close();
+    $('confirmationCheckbox').checked = false; $('acceptConfirmation').disabled = true; $('confirmationDetails').textContent = '';
+    if (resolve) resolve(accepted);
+  }
+  function confirmOperation(title,explanation,details) {
+    if (state.dialogResolve) throw new Error('另一项确认尚未完成。');
+    if (typeof $('confirmationDialog').showModal !== 'function') throw new Error('此操作需要支持 dialog 的现代浏览器。');
+    $('confirmationTitle').textContent = title; $('confirmationExplanation').textContent = explanation;
+    $('confirmationDetails').textContent = json(details); $('confirmationCheckbox').checked = false; $('acceptConfirmation').disabled = true;
+    return new Promise(resolve => {
+      state.dialogResolve = resolve;
+      try { $('confirmationDialog').showModal(); $('cancelConfirmation').focus(); }
+      catch (error) { state.dialogResolve = null; throw error; }
+    });
+  }
+  async function mustConfirm(title,explanation,details) {
+    const epoch = state.epoch;
+    if (!await confirmOperation(title,explanation,details)) { status('已取消，未提交确认。'); throw new Cancelled(); }
+    if (!state.token || epoch !== state.epoch) throw new Cancelled();
+  }
+  async function mutate(path,method,payload,before) {
+    // Freeze the original payload: confirmation may add challenge_id and nothing else.
+    const snapshot = JSON.stringify(payload); const epoch = state.epoch;
+    try { return await api(path,{method,body:JSON.parse(snapshot)}); }
+    catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 409 || !error.data ||
+          error.data.detail !== 'permission_expansion_requires_confirmation' ||
+          typeof error.data.challenge_id !== 'string' || !error.data.challenge_id) throw error;
+      await mustConfirm('权限扩大：请本人确认','服务端要求当前发起管理员确认权限扩大。请核对服务端 JSON 差异、已读取状态与本次提交。取消不会重放请求。',{
+        request:{method,path},server_diff:error.data.diff,loaded_before:before === undefined ? null : before,
+        submitted_change:JSON.parse(snapshot),challenge_id:error.data.challenge_id
+      });
+      if (epoch !== state.epoch) throw new Cancelled();
+      return api(path,{method,body:{...JSON.parse(snapshot),challenge_id:error.data.challenge_id}});
+    }
+  }
+  function createPrincipalFields(id) {
+    const container = $(id); container.classList.add('fields');
+    for (const [key,title,initial] of [['channel','接入平台 channel','onebot'],['bot_id','Bot ID bot_id',''],['scope','主体类型 scope','group'],['peer_id','群 / 私聊用户 ID peer_id','']]) {
+      const label = element('label',title); let input;
+      if (key === 'scope') {
+        input = element('select');
+        for (const [value,text] of [['group','group · 群'],['private','private · 私聊']]) { const option = element('option',text); option.value = value; input.append(option); }
+      } else { input = element('input'); input.maxLength = key === 'channel' ? 40 : 128; }
+      input.id = id + '-' + key; input.value = initial; input.required = true; label.append(input); container.append(label);
+    }
+  }
+  function principal(id) {
+    const result = {}; for (const key of ['channel','bot_id','scope','peer_id']) result[key] = requiredText(id + '-' + key,key); return result;
+  }
+  function normalizePrincipal(value) {
+    if (Array.isArray(value) && value.length === 4) return Object.fromEntries(['channel','bot_id','scope','peer_id'].map((key,index) => [key,value[index]]));
+    if (value && typeof value === 'object') return value; throw new Error('主体身份格式不符合约定。');
+  }
+  function fillPrincipal(id,value) {
+    const item = normalizePrincipal(value); for (const key of ['channel','bot_id','scope','peer_id']) $(id + '-' + key).value = item[key] || '';
+    $(id).dispatchEvent(new Event('change',{bubbles:true}));
+  }
+  function principalLabel(value) { const item = normalizePrincipal(value); return [item.channel,item.bot_id,item.scope,item.peer_id].join(' / '); }
+  function identityKey(value) { return JSON.stringify(value); }
+  function assistantId(id) { return requiredText(id,'助手'); }
+  function assistantName(id) { const item = state.assistants.find(value => value.assistant_id === id); return item ? item.name + ' (' + id + ')' : id; }
+  function selectOptions(id,rows,emptyLabel,getValue,getLabel) {
+    const select = $(id); const current = select.value; select.replaceChildren();
+    if (emptyLabel !== null) { const option = element('option',emptyLabel); option.value = ''; select.append(option); }
+    for (const row of rows) { const option = element('option',getLabel(row)); option.value = getValue(row); select.append(option); }
+    if (Array.from(select.options).some(option => option.value === current)) select.value = current; else select.value = '';
+  }
+  function resetAssistantEditor() {
+    state.selectedAssistant = null; $('assistantEditorTitle').textContent = '新建助手'; $('assistantName').value = '';
+    $('assistantId').value = ''; $('assistantRevision').value = ''; $('assistantConfig').value = json(defaultConfig);
+    $('saveAssistant').textContent = '创建助手'; $('deactivateAssistant').disabled = true; $('inheritancePreview').hidden = true;
+  }
+  function invalidateBinding() { state.binding = null; $('saveBinding').disabled = true; $('bindingRevision').textContent = '尚未读取此身份的绑定'; }
+  function invalidateSessions() { state.sessions = null; $('createSession').disabled = true; $('sessionsList').replaceChildren(); }
+  function invalidateGroup() { state.group = null; $('saveGroupPolicy').disabled = true; $('groupPolicyRevision').textContent = '尚未读取此身份的政策'; }
+  function invalidatePersonal() { state.personal = null; $('savePersonalPolicy').disabled = true; $('personalPolicyRevision').textContent = '尚未读取此身份的政策'; }
+  function invalidateArtifacts() {
+    state.artifacts = []; state.artifactKey = ''; state.artifactRevision = null;
+    $('artifactList').replaceChildren(); $('artifactActivationResult').hidden = true; $('activateRule').replaceChildren();
+    selectOptions('activateTemplate',[],'不使用模板',item => item.version_id,item => item.version_id);
+    $('artifactRevision').value = '0'; $('artifactHashConfirmed').checked = false; updateArtifactHashes();
+  }
+  function clearSession() {
+    state.token = ''; state.epoch += 1;
+    if (state.expiryTimer !== null) clearTimeout(state.expiryTimer); state.expiryTimer = null; finishConfirmation(false);
+    state.assistants = []; state.selectedAssistant = null; state.network = null; state.owners = null;
+    for (const node of all('[data-private-output]')) { node.replaceChildren(); if (node.tagName === 'PRE') node.hidden = true; }
+    for (const form of all('#consoleScreen form')) form.reset();
+    for (const input of all('input[type=password], input[type=file]')) input.value = '';
+    for (const textarea of all('#consoleScreen textarea')) textarea.value = '';
+    for (const select of all('[data-assistant-select]')) select.replaceChildren();
+    invalidateBinding(); invalidateSessions(); invalidateGroup(); invalidatePersonal(); invalidateArtifacts(); resetAssistantEditor();
+    $('saveNetwork').disabled = true; $('networkRevision').textContent = '尚未读取';
+    $('consoleScreen').hidden = true; $('authScreen').hidden = false;
+    $('setupCard').hidden = state.configured !== false; $('loginCard').hidden = state.configured !== true;
+    $('logoutButton').hidden = true; $('sessionSummary').textContent = '未登录';
+  }
+  function showTab(name) {
+    const panels = all('[data-panel]'); if (!panels.some(panel => panel.dataset.panel === name)) name = 'assistants';
+    for (const panel of panels) panel.hidden = panel.dataset.panel !== name;
+    for (const button of all('[data-tab]')) { if (button.dataset.tab === name) button.setAttribute('aria-current','page'); else button.removeAttribute('aria-current'); }
+  }
+  async function checkService() {
+    const result = await api('/api/status',{publicRequest:true});
+    if (!result || typeof result.configured !== 'boolean') throw new Error('服务状态返回格式异常。');
+    state.configured = result.configured; $('setupCard').hidden = result.configured; $('loginCard').hidden = !result.configured;
+    status(result.configured ? '管理服务已就绪，请登录。' : '尚未设置管理密码，请完成首次设置。');
+  }
+  function validateNewPassword(password,again) {
+    const length = Array.from(password).length;
+    if (length < 12 || length > 256 || password.trim() !== password) throw new Error('密码需为 12–256 个字符，首尾不可含空白。');
+    if (password !== again) throw new Error('两次输入的密码不一致。');
+  }
+  async function refreshAssistants() {
+    state.assistants = listData(await api('/api/assistants'),'assistants');
+    table('assistantList',['名称 / ID','修订 / 父助手','操作'],state.assistants,item => [
+      element('span',item.name + '\n' + item.assistant_id),String(item.revision) + ' / ' + (item.config.parent_id || '无'),
+      action('读取 / 编辑',async () => { await editAssistant(item.assistant_id); status('已读取助手配置。'); })
+    ],'尚无助手，请创建。');
+    for (const select of all('[data-assistant-select]')) {
+      const previous = select.value;
+      selectOptions(select.id,state.assistants,'请选择助手',item => item.assistant_id,item => item.name + ' · ' + item.assistant_id);
+      if (previous !== select.value) select.dispatchEvent(new Event('change',{bubbles:true}));
+    }
+  }
+  async function editAssistant(id) {
+    const item = await api('/api/assistants/' + enc(id)); state.selectedAssistant = item;
+    $('assistantEditorTitle').textContent = '编辑助手'; $('assistantName').value = item.name;
+    $('assistantId').value = item.assistant_id; $('assistantRevision').value = item.revision;
+    $('assistantConfig').value = json(item.config); $('saveAssistant').textContent = '保存助手';
+    $('deactivateAssistant').disabled = false; $('inheritancePreview').hidden = true;
+  }
+  function previewConfig() {
+    const raw = objectJson('assistantConfig','助手配置'); const unknown = Object.keys(raw).filter(name => !configFields.includes(name));
+    if (unknown.length) throw new Error('未知配置字段：' + unknown.join(', '));
+    const visiting = new Set();
+    function resolve(id,config,depth) {
+      if (depth > 16 || visiting.has(id)) throw new Error('继承存在循环或超过 16 层。');
+      visiting.add(id); let base = Object.fromEntries(configFields.map(name => [name,null]));
+      if (config.parent_id) {
+        const parent = state.assistants.find(item => item.assistant_id === config.parent_id);
+        if (!parent) throw new Error('父助手不在已读取的有效助手列表中，请刷新列表。');
+        base = resolve(parent.assistant_id,parent.config,depth + 1);
+      }
+      const result = {};
+      for (const name of configFields) result[name] = config[name] === null || config[name] === undefined ? base[name] : config[name];
+      result.parent_id = config.parent_id || null; visiting.delete(id); return result;
+    }
+    outputJson('inheritancePreview',{note:'本地继承预览，实际授权与运行时默认值以服务端为准',effective_config:resolve(state.selectedAssistant ? state.selectedAssistant.assistant_id : '__new__',raw,1)});
+  }
+  async function loadBinding() {
+    const target = principal('bindingPrincipal');
+    const rows = listData(await api('/api/bindings'),'bindings');
+    const current = rows.find(item => identityKey(normalizePrincipal(item.principal)) === identityKey(target));
+    state.binding = {principal:target,current:current || null,revision:current ? current.revision : 0};
+    $('bindingRevision').textContent = state.binding.revision + (current ? '' : '（尚未绑定）');
+    if (current) $('bindingAssistant').value = current.assistant_id;
+    $('saveBinding').disabled = false;
+  }
+  async function refreshBindings() {
+    const rows = listData(await api('/api/bindings'),'bindings');
+    table('bindingList',['主体','助手','修订号','操作'],rows,item => [principalLabel(item.principal),assistantName(item.assistant_id),item.revision,
+      actions(action('填入编辑',async () => { fillPrincipal('bindingPrincipal',item.principal); await loadBinding(); status('已读取当前绑定信息，修改后请保存。'); }),
+      action('解绑',async () => {
+        await mustConfirm('确认解绑主体','解绑后，此主体不会路由到任何助手。',item);
+        await mutate('/api/bindings','DELETE',{...normalizePrincipal(item.principal),expected_revision:item.revision},item);
+        await refreshBindings(); status('已解绑主体。','success');
+      },true))]);
+  }
+  async function loadOwners(forPrincipal) {
+    const target = forPrincipal || principal('ownerPrincipal'); const result = await api('/api/owners' + query(target));
+    const rows = listData(result,'actors'); state.owners = {principal:target,actors:rows};
+    table('ownerList',['平台','所有者身份','操作'],rows,item => [item.channel,item.actor_id,action('移除',async () => {
+      await mustConfirm('确认移除所有者','请核对主体与身份。移除后，该身份不再拥有此主体的所有者豁免。',{principal:target,actor:item});
+      await mutate('/api/owners','PUT',{principal:target,actor:{channel:item.channel,actor_id:item.actor_id},enabled:false},state.owners);
+      await loadOwners(target); status('已移除主体所有者。','success');
+    },true)]);
+  }
+  function globalOwnerActor() { return {channel:requiredText('globalOwnerChannel','所有者平台'),actor_id:requiredText('globalOwnerActor','所有者身份')}; }
+  async function loadGlobalOwners() {
+    const result = await api('/api/global-owners');
+    table('globalOwnerList',['平台','所有者身份'],listData(result,'actors'),item => [item.channel,item.actor_id],'尚无全局所有者。');
+    return result;
+  }
+  async function changeGlobalOwner(enabled) {
+    const result = await loadGlobalOwners();
+    const actor = globalOwnerActor(); const rows = listData(result,'actors');
+    const present = rows.some(item => item.channel === actor.channel && item.actor_id === actor.actor_id);
+    if (!enabled) {
+      if (!present) throw new Error('该身份不是全局所有者。');
+      await mustConfirm('确认移除全局所有者','移除后，该身份不再对任何主体拥有所有者豁免。',{actor,revision:result.revision});
+    }
+    await mutate('/api/global-owners','PUT',{actor,enabled},result);
+    await loadGlobalOwners(); status(enabled ? '已添加全局所有者。' : '已移除全局所有者。','success');
+  }
+  async function loadGroupPolicy() {
+    const target = principal('groupPrincipal'); const result = await api('/api/policies/group' + query(target));
+    state.group = {principal:target,policy:result}; $('groupAllowedTools').value = json(result.allowed_tools);
+    $('groupChatEnabled').checked = result.chat_enabled; $('groupMuted').checked = result.muted;
+    $('groupPolicyRevision').textContent = result.revision; $('saveGroupPolicy').disabled = false;
+  }
+  function personalActor() { return {channel:requiredText('personalChannel','平台'),actor_id:requiredText('personalActorId','发送者 ID')}; }
+  async function loadPersonalPolicy() {
+    const actor = personalActor(); const result = await api('/api/policies/personal' + query(actor));
+    state.personal = {actor,policy:result}; $('personalDeniedTools').value = json(result.denied_tools);
+    $('personalToolsBanned').checked = result.tools_banned;
+    $('personalChatBanned').checked = result.chat_banned; $('personalPolicyRevision').textContent = result.revision; $('savePersonalPolicy').disabled = false;
+  }
+  async function loadNetwork() {
+    state.network = await api('/api/network'); $('networkMode').value = state.network.mode;
+    $('networkRevision').textContent = state.network.revision; $('saveNetwork').disabled = false;
+  }
+  async function loadApprovals() {
+    const rows = listData(await api('/api/approvals' + query({state:$('approvalState').value})),'approvals');
+    table('approvalList',['审批 / 助手','主体 / 工具','状态 / 时间','摘要与元数据'],rows,item => [
+      item.approval_id + '\n' + assistantName(item.assistant_id),item.principal_key + '\n' + item.tool_name,
+      item.state + '\n创建：' + dateText(item.created_at) + '\n到期：' + dateText(item.expires_at),detail(item)]);
+  }
+  async function loadMemory() {
+    const id = assistantId('memoryAssistant');
+    const rows = listData(await api('/api/memory/' + enc(id) + query({query:$('memoryQuery').value.trim()})),'memory');
+    table('memoryList',['内容','来源 / 时间','操作'],rows,item => [element('pre',item.content),detail(item),action('删除',async () => {
+      await mustConfirm('确认删除长期记忆','此变更会影响所有绑定该助手的主体。请核对助手、内容与来源。',{assistant_id:id,memory:item});
+      await api('/api/memory/' + enc(id) + '/' + enc(item.memory_id),{method:'DELETE'});
+      await loadMemory(); status('已删除长期记忆。','success');
+    },true)]);
+  }
+  async function loadProposals() {
+    const id = assistantId('memoryAssistant'); const rows = listData(await api('/api/memory/' + enc(id) + '/proposals'),'proposals');
+    table('proposalList',['候选内容','状态 / 来源','明确决定'],rows,item => {
+      const cell = item.state === 'pending' ? actions(...[[true,'接受'],[false,'拒绝']].map(([accept,label]) => action(label,async () => {
+        await mustConfirm(accept ? '确认接受候选记忆' : '确认拒绝候选记忆',accept ? '接受后，该内容会进入此助手共享的长期记忆。请先核对来源与内容。' : '拒绝后，此候选不会进入长期记忆。',{assistant_id:id,proposal:item,accept});
+        const result = await api('/api/memory/' + enc(id) + '/proposals/' + enc(item.proposal_id) + '/decision',{method:'POST',body:{accept}});
+        await loadProposals(); await loadMemory();
+        status(result && result.state === 'expired' ? '此候选已过期，未写入长期记忆。' : '候选决定已提交。','success');
+      },!accept))) : element('span','此候选已处理或过期。','small');
+      return [element('pre',item.content),detail(item),cell];
+    });
+  }
+  function sessionsContext() {
+    const id = assistantId('sessionsAssistant'); const target = principal('sessionsPrincipal');
+    return {id,principal:target,key:identityKey([id,target]),path:'/api/sessions/' + enc(id)};
+  }
+  async function changeSession(operation,sessionId) {
+    const context = sessionsContext(); const loaded = state.sessions;
+    if (!loaded || loaded.key !== context.key) throw new Error('请先读取当前助手和主体的会话。');
+    const active = loaded.rows.find(item => item.active);
+    await api(context.path,{method:'POST',body:{...context.principal,operation,session_id:sessionId,
+      expected_generation:active ? active.generation : null}});
+    await loadSessions(); status('会话操作已完成，旧请求和审批将按 generation 重新校验。','success');
+  }
+  async function loadSessions() {
+    const context = sessionsContext(); const rows = listData(await api(context.path + query(context.principal)),'sessions');
+    state.sessions = {...context,rows}; $('createSession').disabled = context.principal.scope !== 'private';
+    table('sessionsList',['会话 / 状态','消息数 / 时间','操作'],rows,item => {
+      const buttons = [action('导出 JSON',async () => {
+        const result = await api(context.path + '/' + enc(item.session_id) + '/export' + query(context.principal));
+        downloadJson(result,'mimi-session-' + item.session_id + '.json');
+      })];
+      if (!item.active) buttons.push(action('切换到此会话',async () => changeSession('switch',item.session_id)));
+      if (item.active) buttons.push(action('清空历史',async () => {
+        await mustConfirm('确认清空会话','清空后对话原文将删除，在途请求与旧审批立即失效。',{assistant_id:context.id,principal:context.principal,session:item});
+        await changeSession('clear',item.session_id);
+      },true));
+      if (context.principal.scope === 'private' && item.session_id !== 'main' && rows.length > 1) buttons.push(action('删除会话',async () => {
+        await mustConfirm('确认删除会话','删除此会话及其短期对话原文。',{assistant_id:context.id,principal:context.principal,session:item});
+        await changeSession('delete',item.session_id);
+      },true));
+      return [item.session_id + (item.active ? ' · 当前' : ''),item.message_count + ' 条\n到期：' + dateText(item.expires_at),actions(...buttons)];
+    });
+  }
+  function artifactContext() {
+    const id = assistantId('artifactAssistant'); const task = requiredText('artifactTaskType','任务类型');
+    if (!/^[a-z][a-z0-9_-]{0,63}$/.test(task)) throw new Error('任务类型需为小写字母开头，且仅含小写字母、数字、下划线或连字符（最多 64 字符）。');
+    return {id,task,key:identityKey([id,task]),path:'/api/rules/' + enc(id) + '/' + enc(task)};
+  }
+  function selectedArtifacts() {
+    const rule = state.artifacts.find(item => item.version_id === $('activateRule').value && item.kind === 'rule');
+    const template = state.artifacts.find(item => item.version_id === $('activateTemplate').value && item.kind === 'template'); return {rule,template};
+  }
+  function updateArtifactHashes() {
+    const {rule,template} = selectedArtifacts(); const hashes = {};
+    if (rule) hashes[rule.version_id] = rule.sha256; if (template) hashes[template.version_id] = template.sha256;
+    $('artifactHashes').hidden = false;
+    $('artifactHashes').textContent = rule ? json({rule_id:rule.version_id,template_id:template ? template.version_id : null,confirmed_hashes:hashes}) : '请先读取版本并选择要启用的规则与模板。';
+    $('activateArtifactButton').disabled = !rule || !$('artifactHashConfirmed').checked || !state.artifactKey;
+  }
+  async function loadArtifacts() {
+    const context = artifactContext(); const result = await api(context.path); state.artifacts = listData(result,'versions'); state.artifactKey = context.key;
+    // Deterministic active pointer: fill expected_revision from the server, not a guess.
+    state.artifactRevision = null; $('artifactRevision').value = '0';
+    $('artifactRevisionHint').textContent = '首次启用填 0。版本冲突时不会自动重试。';
+    try {
+      const active = await api(context.path + '/active');
+      if (Number.isInteger(active.revision)) {
+        state.artifactRevision = active.revision; $('artifactRevision').value = active.revision;
+        $('artifactRevisionHint').textContent = '已读取当前启用修订号：' + active.revision + '（规则 ' + active.rule.version_id + '，模板 ' + (active.template ? active.template.version_id : '无') + '）。';
+        outputJson('artifactActivationResult',active);
+      }
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 404) throw error;
+      $('artifactActivationResult').hidden = true;
+    }
+    const label = item => 'v' + item.version + ' · ' + item.version_id;
+    selectOptions('activateRule',state.artifacts.filter(item => item.kind === 'rule'),'请选择规则版本',item => item.version_id,label);
+    selectOptions('activateTemplate',state.artifacts.filter(item => item.kind === 'template'),'不使用模板',item => item.version_id,label);
+    table('artifactList',['类型 / 版本','版本 ID / SHA-256','来源 / 创建时间','操作'],state.artifacts,item => [
+      (item.kind === 'rule' ? '规则' : 'DOCX 模板') + ' v' + item.version,element('pre',item.version_id + '\nSHA-256: ' + item.sha256),item.source + '\n' + dateText(item.created_at),
+      action(item.kind === 'rule' ? '选为规则' : '选为模板',async () => {
+        $(item.kind === 'rule' ? 'activateRule' : 'activateTemplate').value = item.version_id;
+        $('artifactHashConfirmed').checked = false; updateArtifactHashes(); status('已选择版本，请核对下方完整哈希后确认启用。');
+      })]);
+    // Also accept a future response that includes active task metadata beside versions.
+    if (result && !Array.isArray(result) && result.active && Number.isInteger(result.active.revision)) {
+      state.artifactRevision = result.active.revision; $('artifactRevision').value = result.active.revision;
+      $('artifactRevisionHint').textContent = '已从服务端读取当前启用修订号。保存时按此版本核对冲突。'; outputJson('artifactActivationResult',result.active);
+    }
+    $('artifactHashConfirmed').checked = false; updateArtifactHashes();
+  }
+  function auditTimestamp(id) {
+    if (!$(id).value) return null; const value = new Date($(id).value).getTime() / 1000;
+    if (!Number.isFinite(value)) throw new Error('审计时间格式无效。'); return value;
+  }
+  async function loadAudit() {
+    const target = principal('auditPrincipal'); const since = auditTimestamp('auditSince'); const until = auditTimestamp('auditUntil');
+    if (since !== null && until !== null && since > until) throw new Error('起始时间不能晚于结束时间。');
+    const tool = $('auditTool').value.trim(); const limit = integer('auditLimit','返回上限',1);
+    if (limit > 1000) throw new Error('审计返回上限不能超过 1000。');
+    const path = '/api/audit/' + [target.channel,target.bot_id,target.scope,target.peer_id].map(enc).join('/');
+    // Filter on the server first so a narrow time window is not hidden behind newer records.
+    const result = await api(path + query({limit,since:since === null ? null : since,until:until === null ? null : until,tool:tool || null}));
+    const events = listData(result,'events'); const rows = events;
+    $('auditVerification').textContent = result.verified === true ? '审计哈希链校验：通过。' : result.verified === false ? '审计哈希链校验：未通过，请核查服务端记录。' : '服务端未提供哈希链校验结论。';
+    $('auditScopeHint').textContent = '时间按本机时区显示；筛选由服务端执行，本次返回 ' + events.length + ' 项（上限 ' + limit + '，最新在后）。不能据此判断更早历史不存在。';
+    table('auditList',['时间','动作 / 工具','身份 / 状态','记录详情'],rows,item => [dateText(item.timestamp),(item.event && item.event.action || '—') + '\n' + (item.event && item.event.tool || '—'),(item.event && item.event.actor || '—') + '\n' + (item.event && item.event.status || '—'),detail(item)]);
+  }
+  async function loadRetention() {
+    const result = await api('/api/audit/retention'); $('retentionDays').value = result.days; outputJson('retentionResult',result); return result;
+  }
+  function downloadJson(value,filename) {
+    const blob = new Blob([json(value) + '\n'],{type:'application/json;charset=utf-8'}); const url = URL.createObjectURL(blob);
+    const link = element('a'); link.href = url; link.download = filename; document.body.append(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url),1000);
+  }
+
+  for (const id of ['bindingPrincipal','ownerPrincipal','groupPrincipal','quotaPrincipal','auditPrincipal','sessionsPrincipal']) createPrincipalFields(id);
+  for (const button of all('[data-tab]')) button.addEventListener('click',() => { if (!state.busy) showTab(button.dataset.tab); });
+  $('confirmationCheckbox').addEventListener('change',() => { $('acceptConfirmation').disabled = !$('confirmationCheckbox').checked; });
+  $('cancelConfirmation').addEventListener('click',() => finishConfirmation(false));
+  $('acceptConfirmation').addEventListener('click',() => { if ($('confirmationCheckbox').checked) finishConfirmation(true); });
+  $('confirmationDialog').addEventListener('cancel',event => { event.preventDefault(); finishConfirmation(false); });
+  $('confirmationDialog').addEventListener('close',() => { if (state.dialogResolve) finishConfirmation(false); });
+  $('bindingPrincipal').addEventListener('input',invalidateBinding); $('bindingPrincipal').addEventListener('change',invalidateBinding);
+  for (const id of ['sessionsPrincipal','sessionsAssistant']) { $(id).addEventListener('input',invalidateSessions); $(id).addEventListener('change',invalidateSessions); }
+  $('groupPrincipal').addEventListener('input',invalidateGroup); $('groupPrincipal').addEventListener('change',invalidateGroup);
+  for (const id of ['personalChannel','personalActorId']) { $(id).addEventListener('input',invalidatePersonal); $(id).addEventListener('change',invalidatePersonal); }
+  $('ownerPrincipal').addEventListener('input',() => { state.owners = null; $('ownerList').replaceChildren(); });
+  $('ownerPrincipal').addEventListener('change',() => { state.owners = null; $('ownerList').replaceChildren(); });
+  $('memoryAssistant').addEventListener('change',() => { $('memoryList').replaceChildren(); $('proposalList').replaceChildren(); });
+  for (const id of ['artifactAssistant','artifactTaskType']) { $(id).addEventListener('change',invalidateArtifacts); $(id).addEventListener('input',invalidateArtifacts); }
+  for (const id of ['activateRule','activateTemplate']) $(id).addEventListener('change',() => { $('artifactHashConfirmed').checked = false; updateArtifactHashes(); });
+  $('artifactHashConfirmed').addEventListener('change',updateArtifactHashes);
+  $('artifactRevision').addEventListener('input',() => { $('artifactHashConfirmed').checked = false; updateArtifactHashes(); });
+  $('assistantConfig').addEventListener('input',() => { $('inheritancePreview').hidden = true; });
+  onClick('checkStatusButton',checkService);
+  onSubmit('setupForm',async () => {
+    const password = $('setupPassword').value; validateNewPassword(password,$('setupPasswordAgain').value);
+    try { await api('/api/setup',{method:'POST',body:{password},publicRequest:true}); }
+    finally { $('setupPassword').value = ''; $('setupPasswordAgain').value = ''; }
+    await checkService(); status('管理密码已设置，请登录。','success'); $('loginPassword').focus();
+  });
+  onSubmit('loginForm',async () => {
+    const password = $('loginPassword').value; let result;
+    try { result = await api('/api/login',{method:'POST',body:{password},publicRequest:true}); }
+    finally { $('loginPassword').value = ''; }
+    if (!result || typeof result.token !== 'string' || !result.token || !Number.isFinite(result.expires_at)) throw new Error('登录响应格式异常。');
+    state.token = result.token; state.epoch += 1; state.configured = true;
+    $('authScreen').hidden = true; $('consoleScreen').hidden = false; $('logoutButton').hidden = false;
+    $('sessionSummary').textContent = '已登录 · 到期 ' + dateText(result.expires_at);
+    state.expiryTimer = setTimeout(() => { clearSession(); status('会话已到期，请重新登录。','error'); },Math.max(0,result.expires_at * 1000 - Date.now()));
+    showTab('assistants'); await refreshAssistants(); status('登录成功。请选择管理分区。','success');
+  });
+  onClick('logoutButton',async () => {
+    try { await api('/api/logout',{method:'POST'}); } finally { clearSession(); }
+    status('已退出登录。','success');
+  });
+  onClick('refreshAssistants',refreshAssistants,'已刷新助手列表。');
+  onClick('newAssistant',async () => { resetAssistantEditor(); $('assistantName').focus(); },'可填写新助手配置。');
+  onClick('previewInheritance',async () => previewConfig(),'继承预览已更新。');
+  onSubmit('assistantForm',async () => {
+    const selected = state.selectedAssistant; const payload = {name:requiredText('assistantName','助手名称'),config:objectJson('assistantConfig','助手配置')};
+    if (selected) payload.expected_revision = selected.revision;
+    const result = await mutate(selected ? '/api/assistants/' + enc(selected.assistant_id) : '/api/assistants',selected ? 'PUT' : 'POST',payload,selected);
+    await refreshAssistants(); await editAssistant(result.assistant_id); status('助手已保存。','success');
+  });
+  onClick('deactivateAssistant',async () => {
+    const item = state.selectedAssistant; if (!item) throw new Error('请先读取助手。');
+    await mustConfirm('确认停用助手','请核对助手及修订号。已有绑定或继承关系可能使服务端拒绝停用。',{assistant_id:item.assistant_id,name:item.name,revision:item.revision});
+    await mutate('/api/assistants/' + enc(item.assistant_id),'DELETE',{expected_revision:item.revision},item);
+    resetAssistantEditor(); await refreshAssistants(); status('助手已停用。','success');
+  });
+  onClick('refreshBindings',refreshBindings,'已刷新主体绑定。');
+  onClick('loadBinding',loadBinding,'已读取此主体的绑定修订号。');
+  onSubmit('bindingForm',async () => {
+    const target = principal('bindingPrincipal');
+    if (!state.binding || identityKey(target) !== identityKey(state.binding.principal)) throw new Error('请先读取此主体的当前绑定。');
+    await mutate('/api/bindings','PUT',{...target,assistant_id:assistantId('bindingAssistant'),expected_revision:state.binding.revision},state.binding);
+    await refreshBindings(); await loadBinding(); status('主体绑定已保存。','success');
+  });
+  onSubmit('sessionsForm',loadSessions,'已读取主体短期会话。');
+  onClick('createSession',async () => changeSession('create'));
+  onClick('loadOwners',async () => loadOwners(),'已读取主体所有者。');
+  onSubmit('ownerForm',async () => {
+    const payload = {principal:principal('ownerPrincipal'),actor:{channel:requiredText('ownerActorChannel','所有者平台'),actor_id:requiredText('ownerActorId','所有者身份')},enabled:$('ownerEnabled').value === 'true'};
+    if (!payload.enabled) await mustConfirm('确认移除所有者','请核对主体与要移除的身份。',payload);
+    await mutate('/api/owners','PUT',payload,state.owners); await loadOwners(payload.principal); status('主体所有者变更已保存。','success');
+  });
+  onClick('loadGlobalOwners',loadGlobalOwners,'已读取全局所有者。');
+  onClick('addGlobalOwner',async () => changeGlobalOwner(true));
+  onClick('removeGlobalOwner',async () => changeGlobalOwner(false));
+  onClick('loadGroupPolicy',loadGroupPolicy,'已读取主体政策。');
+  onSubmit('groupPolicyForm',async () => {
+    const target = principal('groupPrincipal');
+    if (!state.group || identityKey(target) !== identityKey(state.group.principal)) throw new Error('请先读取当前主体的政策。');
+    await mutate('/api/policies/group','PUT',{...target,allowed_tools:toolList('groupAllowedTools',true),chat_enabled:$('groupChatEnabled').checked,muted:$('groupMuted').checked,expected_revision:state.group.policy.revision},state.group);
+    await loadGroupPolicy(); status('主体政策已保存。','success');
+  });
+  onClick('loadPersonalPolicy',loadPersonalPolicy,'已读取个人政策。');
+  onSubmit('personalPolicyForm',async () => {
+    const actor = personalActor(); if (!state.personal || identityKey(actor) !== identityKey(state.personal.actor)) throw new Error('请先读取当前发送者的政策。');
+    await mutate('/api/policies/personal','PUT',{...actor,denied_tools:toolList('personalDeniedTools',false),tools_banned:$('personalToolsBanned').checked,chat_banned:$('personalChatBanned').checked,expected_revision:state.personal.policy.revision},state.personal);
+    await loadPersonalPolicy(); status('个人政策已保存。','success');
+  });
+  onClick('loadNetwork',loadNetwork,'已读取全局网络模式。');
+  onSubmit('networkForm',async () => {
+    if (!state.network) throw new Error('请先读取当前网络模式。');
+    await mutate('/api/network','PUT',{mode:$('networkMode').value,expected_revision:state.network.revision},state.network);
+    await loadNetwork(); status('全局网络模式已保存。','success');
+  });
+  onSubmit('quotaForm',async () => { outputJson('quotaResult',await api('/api/quota/' + enc(assistantId('quotaAssistant')) + query(principal('quotaPrincipal')))); },'已读取配额与用量。');
+  onSubmit('approvalForm',loadApprovals,'已读取执行审批列表。后台仅供查看。');
+  onSubmit('memoryForm',loadMemory,'已读取长期记忆。');
+  onClick('loadProposals',loadProposals,'已读取记忆候选。');
+  onClick('exportMemory',async () => {
+    const id = assistantId('memoryAssistant'); const result = await api('/api/memory/' + enc(id) + '/export');
+    downloadJson(result,'mimi-memory-' + id.replace(/[^a-zA-Z0-9_-]/g,'_') + '.json');
+  },'记忆 JSON 已交给浏览器下载。');
+  onSubmit('artifactContextForm',loadArtifacts,'已读取规则与模板版本。');
+  onSubmit('stageRuleForm',async () => {
+    const context = artifactContext(); const text = $('ruleText').value; if (!text.trim()) throw new Error('规则正文不可为空。');
+    const headings = $('ruleHeadings').value.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
+    if (headings.length > 100 || headings.some(value => value.length > 200)) throw new Error('必需章节最多 100 项，每项不超过 200 字符。');
+    const result = await api(context.path + '/rule',{method:'POST',body:{text,source:requiredText('ruleSource','来源说明'),required_headings:headings}});
+    await loadArtifacts(); $('activateRule').value = result.version_id; updateArtifactHashes();
+    status('规则新版本已暂存。核对哈希并显式启用后才会生效。','success');
+  });
+  onSubmit('stageTemplateForm',async () => {
+    const context = artifactContext(); const file = $('templateFile').files[0];
+    if (!file || !/\.docx$/i.test(file.name) || file.size < 1 || file.size > 8 * 1024 * 1024) throw new Error('请选择 1 字节至 8 MiB 的 .docx 文件。');
+    const result = await api(context.path + '/template' + query({source:requiredText('templateSource','来源说明')}),{method:'POST',body:file,raw:true,contentType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
+    $('templateFile').value = ''; await loadArtifacts(); $('activateTemplate').value = result.version_id; updateArtifactHashes();
+    status('DOCX 模板新版本已暂存。核对哈希并显式启用后才会生效。','success');
+  });
+  onSubmit('activateArtifactForm',async () => {
+    const context = artifactContext(); if (context.key !== state.artifactKey) throw new Error('助手或任务类型已改变，请重新读取版本。');
+    const {rule,template} = selectedArtifacts(); if (!rule || !$('artifactHashConfirmed').checked) throw new Error('请先选择规则并核对完整哈希。');
+    if ($('activateTemplate').value && !template) throw new Error('模板版本已变化，请重新读取。');
+    const confirmedHashes = {[rule.version_id]:rule.sha256}; if (template) confirmedHashes[template.version_id] = template.sha256;
+    const payload = {rule_id:rule.version_id,template_id:template ? template.version_id : null,expected_revision:integer('artifactRevision','启用修订号'),confirmed_hashes:confirmedHashes};
+    await mustConfirm('确认启用固定版本','以下完整哈希将随请求提交。启用只切换当前任务的版本指针，旧版本保留。',{assistant_id:context.id,task_type:context.task,...payload});
+    const result = await mutate(context.path + '/activate','POST',payload); state.artifactRevision = result.revision; $('artifactRevision').value = result.revision;
+    outputJson('artifactActivationResult',result); $('artifactHashConfirmed').checked = false; updateArtifactHashes();
+    status('固定规则 / 模板版本已启用。当前修订号：' + result.revision,'success');
+  });
+  onSubmit('auditForm',loadAudit,'审计查询已完成。');
+  onClick('useConsoleAudit',async () => { fillPrincipal('auditPrincipal',{channel:'admin',bot_id:'console',scope:'private',peer_id:'console'}); },'已填入控制台审计主体，请执行检索。');
+  onClick('loadRetention',loadRetention,'已读取审计保留配置。');
+  onSubmit('retentionForm',async () => {
+    const result = await mutate('/api/audit/retention','PUT',{days:integer('retentionDays','保留天数',1)});
+    outputJson('retentionResult',result); if (result && Number.isInteger(result.days)) $('retentionDays').value = result.days;
+  },'审计保留天数已保存。');
+  onClick('pruneAudit',async () => {
+    const retention = await loadRetention();
+    await mustConfirm('确认清理过期审计','将按服务端当前保留配置清理过期记录，此操作可能不可恢复。请核对保留天数。',retention);
+    outputJson('pruneResult',await api('/api/audit/prune',{method:'POST',body:{confirm:true}})); status('审计清理已完成，请查看返回结果。','success');
+  });
+  $('migrationFile').addEventListener('change',() => { void run(async () => {
+    const file = $('migrationFile').files[0]; if (!file) return; if (file.size > 5 * 1024 * 1024) throw new Error('预览 JSON 文件不能超过 5 MiB。');
+    const epoch = state.epoch; const text = await file.text();
+    if (epoch !== state.epoch) throw new Cancelled();
+    const value = parseJson(text,'迁移配置');
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('迁移配置必须是 JSON 对象。');
+    $('migrationPayload').value = json(value); $('migrationResult').hidden = true; status('已读取本地配置，点击“仅生成预览”进行分析。');
+  }); });
+  onSubmit('migrationForm',async () => { outputJson('migrationResult',await api('/api/migrations/botconfig/preview',{method:'POST',body:objectJson('migrationPayload','迁移配置')})); },'迁移预览已生成，未执行数据迁移。');
+  onSubmit('passwordForm',async () => {
+    const current = $('currentPassword').value; const next = $('newPassword').value; validateNewPassword(next,$('newPasswordAgain').value);
+    try { await api('/api/password',{method:'POST',body:{current,new:next}}); }
+    finally { $('currentPassword').value = ''; $('newPassword').value = ''; $('newPasswordAgain').value = ''; }
+    clearSession(); status('密码已修改，全部旧会话已失效。请使用新密码登录。','success');
+  });
+  window.addEventListener('pagehide',() => clearSession());
+  window.addEventListener('pageshow',event => { if (event.persisted) status('页面已恢复，请重新登录。'); });
+  resetAssistantEditor();
+  void run(checkService);
+})();
+</script>
+</body>
+</html>
