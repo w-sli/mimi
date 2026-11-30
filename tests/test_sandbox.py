@@ -8,7 +8,12 @@ import pytest
 
 from mimi.sandbox.capabilities import probe_capabilities
 from mimi.sandbox.controlled_http import ControlledHttpClient, NetworkPolicyError
-from mimi.sandbox.executor import LandlockExecutor, OutputLimitExceeded, SandboxUnavailable
+from mimi.sandbox.executor import (
+    LandlockExecutor,
+    OutputLimitExceeded,
+    SandboxUnavailable,
+    _runtime_roots,
+)
 from mimi.sandbox.quota import QuotaConfig, QuotaManager
 
 
@@ -271,3 +276,13 @@ async def test_executor_distinguishes_bootstrap_failure_and_releases_lease(
     assert launches[0][0][1:3] == ("-I", "-c")
     assert "mimi.sandbox.bootstrap" in launches[0][0][3]
     assert manager.usage("a", "p") == (1, 0)
+
+
+def test_runtime_roots_follow_a_non_system_interpreter(tmp_path, monkeypatch):
+    # Hosted runners install Python outside /usr; a venv there re-executes an
+    # interpreter whose stdlib lives under its base prefix, not /usr/lib.
+    prefix = tmp_path / "python"
+    (prefix / "lib" / "python3.12").mkdir(parents=True)
+    monkeypatch.setattr(sys, "base_prefix", str(prefix))
+    monkeypatch.setattr(sys, "base_exec_prefix", str(prefix))
+    assert (prefix.resolve() / "lib") in _runtime_roots()

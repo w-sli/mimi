@@ -552,3 +552,15 @@ Per Principal 一条独立 JSONL 审计流；短时命令/审批在 SQLite 作�
   完整复核材料仅保留本地。
 - 未启动真实机器人/管理服务，未连接真实模型或生产；`data/` 仅含本地审查材料，未合并、部署、
   发布或执行真实数据迁移。
+
+2026-11-30 CI 与进程验收记录：
+
+- 新增 GitHub Actions 工作流与真实 CLI 子进程验收；GitHub 托管 runner 首次运行暴露沙箱可移植性缺陷：
+  文件工具在 hostedtoolcache Python 下重新 exec 解释器时只读根不含其
+  `base_prefix/lib`，子进程因 `ModuleNotFoundError: No module named 'encodings'` 失败
+  （本地标准库位于已放行的 `/usr/lib`，未暴露）。修复为运行时只读根按当前解释器的
+  `sys.prefix` 与 `sys.base_prefix`/`base_exec_prefix` 的 `lib` 计算，并补
+  `test_runtime_roots_follow_a_non_system_interpreter` 回归；该只读根只影响子进程可见性，
+  不扩大模型可选择的 shell/文件路径（仍由各工具根校验）。
+- 远端首次 CI 失败与本地修复后的复跑结果均保留在本地审查记录
+  `data/reviews/ci-process-acceptance-2026-11-30/review.md`，不入库；未接真实 Bot/模型或生产。

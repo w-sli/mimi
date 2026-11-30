@@ -58,6 +58,16 @@ def _elf_interpreter(executable: Path) -> Path | None:
     return None
 
 
+def _runtime_roots() -> set[Path]:
+    """Read-only roots a re-executed interpreter needs for stdlib and extension modules."""
+    candidates = {
+        Path(sys.prefix), Path(sys.base_prefix) / "lib", Path(sys.base_exec_prefix) / "lib",
+        Path("/usr/lib"), Path("/usr/local/lib"), Path("/lib"), Path("/lib64"),
+        Path("/usr/bin"), Path("/bin"),
+    }
+    return {root.resolve(strict=True) for root in candidates if root.exists()}
+
+
 class LandlockExecutor:
     def __init__(
         self,
@@ -127,10 +137,7 @@ class LandlockExecutor:
         ro_roots = {Path(item).resolve(strict=True) for item in readonly_roots}
         ro_roots.update(Path(item).resolve(strict=True) for item in runtime_roots)
         ro_roots.add(executable.parent)
-        for root in (Path(sys.prefix), Path("/usr/lib"), Path("/usr/local/lib"),
-                     Path("/lib"), Path("/lib64"), Path("/usr/bin"), Path("/bin")):
-            if root.exists():
-                ro_roots.add(root.resolve(strict=True))
+        ro_roots.update(_runtime_roots())
         rw_roots = {workspace_path} if workspace_writable else set()
         if not workspace_writable:
             ro_roots.add(workspace_path)
