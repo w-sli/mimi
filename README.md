@@ -177,10 +177,44 @@ export MIMI_ONEBOT_TOKEN="<至少 24 字符的随机串>"
 .venv/bin/ruff check .
 ```
 
-测试只使用临时目录、假 WebSocket 与 `httpx.MockTransport`；不启动真实机器人、不访问生产、
-不调用真实模型。`test_console_page.py` 的脚本语法检查和两个按钮/表单行为测试需要 `node`，
-系统没有 `node` 时会跳过这三项，完整验证时应预先安装 Node。
-`mimi check` 现在同时报告 Landlock 与 seccomp/libseccomp 可用性。
+测试使用临时目录与模拟平台／模型；不启动真实机器人、不访问生产、不调用真实模型。
+大部分测试使用内存 WebSocket 或 TestClient；进程验收会实际启动临时 CLI 子进程，在随机回环
+端口运行 HTTP 与反向 WebSocket，结束时关闭服务。`test_console_page.py` 的脚本语法检查和
+两个按钮/表单行为测试需要 `node`，系统没有 `node` 时会跳过这三项，完整验证时应预先安装 Node。
+`mimi check` 同时报告 Landlock 与 seccomp/libseccomp 可用性；它是能力报告命令，能力不足时
+也可能退出 0，不能仅凭退出码判断沙箱可用。
+
+### CI 自动检查
+
+[CI 工作流](.github/workflows/ci.yml) 在 push、pull request 和手动触发时运行，使用 Ubuntu 24.04、
+Python 3.12 与 Node 22。它创建 `.venv`、安装 libseccomp2 与 `.[dev]`，执行 `pip check`、ruff、
+沙箱能力检查与全套 pytest（含下方进程验收）。缺少 Landlock 文件／网络约束或 seccomp 时失败；
+JUnit 结果中出现跳过项也失败。Actions 仅有只读仓库权限，官方 Actions 固定到提交 SHA；
+不使用项目密钥、不部署、不发布，也不上传运行数据或本地审查报告。
+
+### 本地完整进程验收
+
+```bash
+# 只运行实际监听进程的验收；完整 pytest 命令也会自动包含它
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_process_acceptance.py
+```
+
+验收通过真实 CLI 子进程、回环 HTTP 管理 API 和 OneBot WebSocket 验证以下流程：
+
+- 首次设置、认证、同源限制、退出登录、重启后配置保留。
+- 创建两个助手，绑定群／私聊；人格、短期会话隔离与同助手长期记忆共享。
+- 成员工具限制立即生效，其他成员不受影响；高风险工具通过所有者私聊引用审批，一次性执行。
+- 规则／DOCX 模板上传与哈希确认激活，聊天任务调用真实渲染和文件沙箱，检查实际产物内容与样式。
+- 断线重连；分别在模型等待、消息已发送但 API echo 未返回时 SIGTERM；验证清理、端口释放与重启。
+- 缺少运行凭据的 CLI 在创建数据前拒绝启动。
+
+唯一模型替换位于 [测试启动器](tests/support/process_server.py)：给真实 `CompatibleResponder`
+注入 `httpx.MockTransport`，使用保留的 `.invalid` 地址和合成凭据。生产 CLI、认证、网络政策、
+工具和内核隔离均未放宽；父子进程只使用 pytest 临时目录，子进程不继承本机 MIMI 配置或代理。
+所有等待都有上限，失败可查看 pytest 临时目录中的 `service-*.log`。
+
+这不等于真实 OneBot／模型联调、浏览器交互或 Word 视觉验收；DOCX 目前仍只写入主体工作区，
+不会通过聊天发送文件。设计与验收边界见 [CI 与进程验收设计](docs/superpowers/specs/2026-11-30-ci-process-acceptance-design.md)。
 
 ## 已知限制
 
@@ -217,7 +251,8 @@ export MIMI_ONEBOT_TOKEN="<至少 24 字符的随机串>"
 
 ## 约定
 
-- 只以 `main` 发布；改动走分支 → PR → 审查。
+- 只以 `main` 发布；当前已获授权的维护改动完成验证后可直接提交、推送，需要独立审查时使用分支与 PR。
+  推送授权不包含部署、发布或真实数据迁移。
 - 不提交密钥、本地配置、运行数据与日志；运行数据只写 `data/`，测试必须用临时目录。
 - 导入上游代码需保留来源与许可证；本项目仅以固定上游提交作只读参考，
   未复制 AGPL 许可的插件代码。
