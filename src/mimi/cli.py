@@ -10,6 +10,7 @@ import os
 import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from mimi.admin import CONSOLE_ACTOR, ConsoleAuth, create_admin_app
 from mimi.assistant.repository import AssistantRepository
@@ -28,6 +29,10 @@ def parser() -> argparse.ArgumentParser:
                             ("serve", "启动本地管理后台与经认证的 OneBot 反向 WS")):
         service = sub.add_parser(name, help=help_text)
         service.add_argument("--port", type=int, default=8080)
+        service.add_argument("--allow-console-origin", action="append", default=None,
+                             help="显式允许的额外控制台来源，可重复。取值只能是 null "
+                                  "或完整 http(s)://host:port；允许 null 会削弱 CSRF 来源校验，"
+                                  "仅用于确认过的本地浏览器环境")
         if name == "serve":
             service.add_argument("--onebot-port", type=int, default=8765)
             service.add_argument("--bot-id", action="append", required=True,
@@ -83,6 +88,31 @@ def _onebot_credentials(bot_ids: list[str]) -> tuple[str | None, dict[str, str] 
     return token, tokens
 
 
+def _console_origins(values: list[str] | None) -> tuple[str, ...]:
+    """Validate the explicit extra console origins; the default stays loopback-only.
+
+    `null` is only accepted when the operator names it, because opaque browser origins
+    cannot be attributed to a page and therefore weaken CSRF protection.
+    """
+    allowed: list[str] = []
+    for value in values or ():
+        if value == "null":
+            allowed.append(value)
+            continue
+        try:
+            parsed = urlsplit(value)
+            port = parsed.port
+        except ValueError as exc:
+            raise ValueError(f"无效的控制台来源: {value}") from exc
+        if (parsed.scheme not in {"http", "https"} or not parsed.hostname
+                or parsed.username or parsed.password
+                or parsed.path or parsed.query or parsed.fragment
+                or (port is not None and not 1 <= port <= 65535)):
+            raise ValueError(f"控制台来源必须是 null 或完整 http(s)://host:port: {value}")
+        allowed.append(f"{parsed.scheme}://{parsed.netloc}")
+    return tuple(dict.fromkeys(allowed))
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
     if args.command is None:
@@ -120,7 +150,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "serve" and not auth.is_configured():
             raise ValueError("请先运行 mimi --data-dir <目录> init 或 serve-admin 初始化管理员")
         application = create_admin_app(repository=repository, audit=audit, approvals=approvals,
-                                       auth=auth, data_dir=str(args.data_dir))
+                                       auth=auth, data_dir=str(args.data_dir),
+                                       allowed_origins=_console_origins(args.allow_console_origin))
         if args.command == "serve":
             from mimi.app import AssistantRuntime
             from mimi.responder import CompatibleResponder
