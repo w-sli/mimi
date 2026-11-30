@@ -1,6 +1,10 @@
-# 最小示例配置；复制为 config/global.yaml 后按需修改（本地配置不入库）。
-server:
-  port: 8081
-
-data_dir: ./data
-plugins_dir: ./plugins
+# 历史占位文件：当前实现不读取 YAML 配置文件。
+#
+# mimi 的配置来自两部分：
+#   1) CLI 参数：mimi --data-dir <目录> {init|check|serve-admin|serve} --port ...
+#   2) 进程环境变量：MIMI_MODEL_ENDPOINT / MIMI_MODEL / MIMI_API_KEY /
+#      MIMI_ONEBOT_TOKEN（单 Bot）或 MIMI_ONEBOT_TOKENS（多 Bot 独立令牌 JSON）
+#
+# 助手、绑定、政策、网络开关与配额都在管理后台（http://127.0.0.1:8080/）中管理，
+# 并以 SQLite 持久化在 --data-dir 指定的数据目录；本目录不再提供运行配置。
+# 详见 README.md。
