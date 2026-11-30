@@ -7,19 +7,21 @@
 <meta name="referrer" content="no-referrer">
 <title>mimi 管理控制台</title>
 <style>
-:root{--ink:#202b3b;--muted:#596779;--line:#d8dee7;--paper:#fff;--back:#f3f5f8;--blue:#204f9a;--red:#a12727;--green:#21633d}
+:root{--ink:#1f2a3c;--muted:#5b6778;--line:#dfe4ec;--paper:#fff;--back:#f2f5fa;--blue:#2457c5;--blue-dark:#183f94;--soft:#eaf0fc;--red:#a12727;--green:#21633d;--shadow:0 1px 2px rgba(20,35,60,.06),0 4px 14px rgba(20,35,60,.05)}
 *{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--back);font:15px/1.65 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif}[hidden]{display:none!important}
-header{background:var(--paper);border-bottom:1px solid var(--line);padding:20px max(20px,calc((100% - 1320px)/2))}.topbar,.row,.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.topbar{justify-content:space-between}
-h1{margin:0;font-size:24px;line-height:1.3}h2{margin:0 0 12px;font-size:21px}h3{margin:0 0 10px;font-size:17px}p{margin:8px 0 14px}a{color:var(--blue)}main{max-width:1360px;margin:auto;padding:20px}
-.card{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:20px;margin-bottom:18px;min-width:0}.auth{max-width:540px;margin:24px auto}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}.grid>.card{margin-bottom:0}.grid+.card{margin-top:18px}
-.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px}.fields>.full{grid-column:1/-1}label{display:block;font-weight:550;margin:10px 0}input,select,textarea{display:block;width:100%;min-width:0;margin-top:5px;padding:9px 10px;color:var(--ink);background:var(--paper);border:1px solid #aeb9c9;border-radius:5px;font:inherit}input[readonly]{background:#f4f6f9}textarea{resize:vertical;min-height:84px}input[type=checkbox]{display:inline-block;width:auto;margin:0 8px 0 0;vertical-align:middle}input[type=file]{padding:6px}
-button{padding:8px 14px;border:1px solid #aeb9c9;border-radius:5px;background:var(--paper);color:var(--ink);font:inherit;cursor:pointer}button:hover:not(:disabled){background:#edf2fa}button.primary{background:var(--blue);border-color:var(--blue);color:#fff}button.primary:hover:not(:disabled){background:#163d7c}button.danger{color:var(--red);border-color:#d6abab}button:disabled{opacity:.5;cursor:not-allowed}:focus-visible{outline:3px solid #6e9bdf;outline-offset:3px}
+header{background:var(--paper);border-bottom:1px solid var(--line);box-shadow:var(--shadow);padding:14px max(20px,calc((100% - 1320px)/2))}.topbar,.row,.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.topbar{justify-content:space-between}
+h1{margin:0;font-size:22px;line-height:1.3;display:flex;align-items:center;gap:10px}h1::before{content:'m';display:inline-grid;place-items:center;width:32px;height:32px;border-radius:9px;background:linear-gradient(135deg,#3b72e8,#183f94);color:#fff;font-size:18px;font-weight:700}h2{margin:0 0 12px;font-size:21px}h3{margin:0 0 10px;font-size:17px}p{margin:8px 0 14px}a{color:var(--blue)}main{max-width:1360px;margin:auto;padding:20px}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:22px;margin-bottom:18px;min-width:0}.auth{max-width:540px;margin:24px auto}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}@media(min-width:901px){#tab-assistants .grid{grid-template-columns:minmax(300px,0.85fr) minmax(0,1.15fr)}}.grid>.card{margin-bottom:0}.grid+.card{margin-top:18px}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px}.fields>.full{grid-column:1/-1}label{display:block;font-weight:550;margin:10px 0}input,select,textarea{display:block;width:100%;min-width:0;margin-top:5px;padding:9px 10px;color:var(--ink);background:var(--paper);border:1px solid #b5c0d0;border-radius:7px;font:inherit}input:focus,select:focus,textarea:focus{border-color:var(--blue);outline:2px solid #b9cdf3;outline-offset:0}input[readonly]{background:#f4f6f9}textarea{resize:vertical;min-height:84px}input[type=checkbox]{display:inline-block;width:auto;margin:0 8px 0 0;vertical-align:middle}input[type=file]{padding:6px}
+button{padding:8px 14px;border:1px solid #b5c0d0;border-radius:7px;transition:background .12s,border-color .12s;background:var(--paper);color:var(--ink);font:inherit;cursor:pointer}button:hover:not(:disabled){background:var(--soft)}button.primary{background:var(--blue);border-color:var(--blue);color:#fff}button.primary:hover:not(:disabled){background:var(--blue-dark)}button.danger{color:var(--red);border-color:#d6abab}button:disabled{opacity:.5;cursor:not-allowed}:focus-visible{outline:3px solid #6e9bdf;outline-offset:3px}
 .small,.hint{font-size:13px;color:var(--muted)}.hint{margin:6px 0 12px}.mono,code,pre{font-family:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace}code{font-size:.92em;overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.6;background:#f5f7fa;border:1px solid #e0e5ec;border-radius:5px;padding:12px;margin:10px 0;max-height:460px;overflow:auto}
-.status{padding:12px 15px;background:#edf2fa;border:1px solid #c9d7ee;border-radius:6px;margin-bottom:18px;white-space:pre-wrap;overflow-wrap:anywhere}.status[data-kind=error]{color:#7d2020;background:#fff0f0;border-color:#e8bcbc}.status[data-kind=success]{color:var(--green);background:#edf8f0;border-color:#bfdbc8}.notice{border-left:3px solid #91a9cd;padding:8px 12px;background:#f5f8fd}
-nav{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 18px;padding:12px;border:1px solid var(--line);background:var(--paper);border-radius:8px}nav button{padding:7px 12px}nav button[aria-current=page]{color:#fff;background:var(--blue);border-color:var(--blue)}
-.table-wrap{width:100%;overflow:auto;border:1px solid var(--line);border-radius:5px;margin:12px 0}table{width:100%;border-collapse:collapse;font-size:13px;text-align:left}th,td{padding:10px;border-bottom:1px solid #e7ebf1;vertical-align:top;overflow-wrap:anywhere;max-width:420px}th{background:#f5f7fa;font-weight:600;white-space:nowrap}tr:last-child td{border-bottom:0}td pre{max-height:240px;margin:0;min-width:200px}td .toolbar{min-width:95px}td button{font-size:13px;padding:5px 9px}details{margin:10px 0}summary{cursor:pointer;color:var(--blue)}output{overflow-wrap:anywhere}.principal-fields{margin:6px 0 12px}.principal-fields label{margin:4px 0}
+.status{position:sticky;top:8px;z-index:5;padding:11px 15px;background:var(--soft);border:1px solid #c3d3f0;border-radius:9px;box-shadow:var(--shadow);margin-bottom:18px;white-space:pre-wrap;overflow-wrap:anywhere}.status[data-kind=error]{color:#7d2020;background:#fff0f0;border-color:#e8bcbc}.status[data-kind=success]{color:var(--green);background:#edf8f0;border-color:#bfdbc8}.notice{border-left:3px solid #91a9cd;padding:8px 12px;background:#f5f8fd}
+#consoleScreen:not([hidden]){display:grid;grid-template-columns:210px minmax(0,1fr);gap:20px;align-items:start}#consoleScreen>nav{align-self:start;max-height:calc(100vh - 84px);overflow:auto}.content{min-width:0}
+nav{position:sticky;top:64px;display:flex;flex-direction:column;gap:14px;padding:14px 10px;border:1px solid var(--line);background:var(--paper);border-radius:12px;box-shadow:var(--shadow)}.nav-group{display:flex;flex-direction:column;gap:3px}.nav-title{padding:0 10px 3px;font-size:12px;font-weight:600;letter-spacing:.1em;color:var(--muted)}nav button{width:100%;text-align:left;padding:8px 10px;border-color:transparent;background:transparent}nav button:hover:not(:disabled):not([aria-current=page]){background:var(--soft)}nav button[aria-current=page],nav button[aria-current=page]:hover:not(:disabled){color:#fff;background:var(--blue);border-color:var(--blue);font-weight:600}
+.fieldset{border:1px solid var(--line);border-radius:10px;padding:4px 14px 10px;margin:14px 0;background:#fafbfd}.fieldset>h3{margin:10px 0 2px;font-size:15px}.fieldset .hint{margin:2px 0 8px}.checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(210px,100%),1fr));gap:2px 14px}.checks label,label.inline{display:flex;align-items:center;flex-wrap:wrap;font-weight:400;margin:5px 0;min-width:0}.checks label small{color:var(--muted);margin-left:6px;overflow-wrap:anywhere}.checks input,label.inline input{flex:none}.fields.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+.table-wrap{width:100%;overflow:auto;border:1px solid var(--line);border-radius:5px;margin:12px 0}table{width:100%;border-collapse:collapse;font-size:13px;text-align:left}th,td{padding:10px;border-bottom:1px solid #e7ebf1;vertical-align:top;overflow-wrap:anywhere;max-width:420px}th{background:#f5f7fa;font-weight:600;white-space:nowrap}tr:last-child td{border-bottom:0}tbody tr:hover{background:#f7f9fd}td pre{max-height:240px;margin:0;min-width:200px}td .toolbar{min-width:95px;flex-wrap:nowrap}td button{font-size:13px;padding:5px 9px;white-space:nowrap}details{margin:10px 0}summary{cursor:pointer;color:var(--blue)}output{overflow-wrap:anywhere}.principal-fields{margin:6px 0 12px}.principal-fields label{margin:4px 0}
 dialog{width:min(860px,calc(100% - 30px));max-height:90vh;padding:24px;border:1px solid #aeb9c9;border-radius:8px;color:var(--ink)}dialog::backdrop{background:rgba(20,30,48,.5)}dialog pre{max-height:46vh}dialog .toolbar{justify-content:flex-end}.busy{opacity:.7}.empty{color:var(--muted);padding:14px 0}footer{max-width:1320px;margin:15px auto 30px;padding:0 20px;font-size:12px;color:var(--muted)}
-@media(max-width:900px){.grid{grid-template-columns:1fr}}@media(max-width:540px){main{padding:12px}.card{padding:15px}.fields{grid-template-columns:1fr}header{padding:16px}nav{gap:5px;padding:8px}nav button{padding:6px 9px}}
+@media(max-width:900px){.grid{grid-template-columns:1fr}#consoleScreen:not([hidden]){grid-template-columns:1fr}nav{position:static;flex-direction:row;flex-wrap:wrap;gap:6px 14px}.nav-group{flex-direction:row;flex-wrap:wrap;align-items:center;gap:4px}.nav-title{padding:0 4px}nav button{width:auto}.fields.four{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:540px){main{padding:12px}.card{padding:15px}.fields{grid-template-columns:1fr}header{padding:16px}nav{padding:8px}nav button{padding:6px 9px}.fields.four{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -33,14 +35,29 @@ dialog{width:min(860px,calc(100% - 30px));max-height:90vh;padding:24px;border:1p
 <button id="checkStatusButton" type="button">重新检查服务状态</button>
 </div>
 <div id="consoleScreen" hidden>
-<nav aria-label="管理分区">
-<button type="button" data-tab="assistants" aria-current="page">助手</button><button type="button" data-tab="bindings">主体绑定</button><button type="button" data-tab="owners">主体所有者</button><button type="button" data-tab="policies">群 / 个人政策</button><button type="button" data-tab="network">网络与配额</button><button type="button" data-tab="approvals">执行审批（只读）</button><button type="button" data-tab="memory">长期记忆</button><button type="button" data-tab="sessions">短期会话</button><button type="button" data-tab="rules">固定规则与模板</button><button type="button" data-tab="audit">审计</button><button type="button" data-tab="migration">迁移预览</button><button type="button" data-tab="account">账户</button>
-</nav>
+<nav aria-label="管理分区"><div class="nav-group"><div class="nav-title">接入</div><button type="button" data-tab="assistants" aria-current="page">助手</button><button type="button" data-tab="bindings">主体绑定</button><button type="button" data-tab="owners">主体所有者</button></div><div class="nav-group"><div class="nav-title">权限</div><button type="button" data-tab="policies">群 / 个人政策</button><button type="button" data-tab="network">网络与配额</button><button type="button" data-tab="approvals">执行审批（只读）</button></div><div class="nav-group"><div class="nav-title">内容</div><button type="button" data-tab="memory">长期记忆</button><button type="button" data-tab="sessions">短期会话</button><button type="button" data-tab="rules">固定规则与模板</button></div><div class="nav-group"><div class="nav-title">运维</div><button type="button" data-tab="audit">审计</button><button type="button" data-tab="migration">迁移预览</button><button type="button" data-tab="account">账户</button></div></nav>
+<div class="content">
 <section id="tab-assistants" data-panel="assistants">
 <div class="grid">
 <div class="card"><h2>助手列表</h2><p class="hint">Assistant 拥有人格、能力配置与长期记忆；Bot 仅负责接入。多个群或私聊可绑定同一助手。</p><div class="toolbar"><button id="refreshAssistants" type="button">刷新列表</button><button id="newAssistant" type="button">新建助手</button></div><div id="assistantList" data-private-output></div></div>
 <div class="card"><h2 id="assistantEditorTitle">新建助手</h2><form id="assistantForm">
-<label>助手名称<input id="assistantName" maxlength="160" required></label><div class="fields"><label>助手 ID<input id="assistantId" class="mono" readonly placeholder="创建后生成"></label><label>已读取修订号<input id="assistantRevision" readonly placeholder="新建"></label></div><label>配置 JSON<textarea id="assistantConfig" class="mono" rows="17" spellcheck="false" required></textarea></label>
+<label>助手名称<input id="assistantName" maxlength="160" required></label><div class="fields"><label>助手 ID<input id="assistantId" class="mono" readonly placeholder="创建后生成"></label><label>已读取修订号<input id="assistantRevision" readonly placeholder="新建"></label></div><div class="fieldset"><h3>人格与继承</h3><p class="hint">留空或勾选「继承」表示沿用父助手；根助手留空则使用运行时默认值。</p>
+<label>父助手<select id="cfgParent"></select></label>
+<label>提示词 system_prompt<textarea id="cfgPrompt" rows="6" placeholder="描述助手的身份、语气与边界"></textarea></label>
+<label class="inline"><input id="cfgPromptInherit" type="checkbox">继承父助手提示词（提交 null）</label></div>
+<div class="fieldset"><h3>工具能力</h3><p class="hint">勾选授予的工具。全部取消勾选表示明确清空（<code>[]</code>），与「继承」不同。</p>
+<label class="inline"><input id="cfgToolsInherit" type="checkbox">继承父助手工具集合（提交 null）</label>
+<div id="cfgTools" class="checks"></div>
+<label>其他工具名（逗号分隔，可留空）<input id="cfgToolsExtra" placeholder="custom_tool, another_tool"></label></div>
+<div class="fieldset"><h3>沙箱与文件</h3>
+<label>沙箱模式 sandbox_mode<select id="cfgSandbox"><option value="">继承父助手</option><option value="read-only">read-only · 只读</option><option value="workspace-write">workspace-write · 仅本主体工作区可写</option><option value="danger-full-access">danger-full-access · 完全访问（高风险）</option></select></label>
+<label>只读路径 readable_roots（每行一个绝对路径）<textarea id="cfgRoots" class="mono" rows="3" spellcheck="false" placeholder="/srv/shared/docs"></textarea></label>
+<label class="inline"><input id="cfgRootsInherit" type="checkbox">继承父助手只读路径（提交 null）</label>
+<p class="small">可写目录固定为本主体工作区，<code>writable_roots</code> 必须为空。</p></div>
+<div class="fieldset"><h3>资源上限</h3><p class="hint">勾选「继承」沿用父助手；未勾选时留空的项提交 null，根助手由服务端套用默认值（120 秒 / 512 MB / 2 并发 / 每日 500 次）。</p>
+<label class="inline"><input id="cfgLimitsInherit" type="checkbox">继承父助手资源上限（提交 null）</label>
+<div class="fields four"><label>运行秒数<input id="cfgRuntime" type="number" min="1" max="3600" step="1" placeholder="120"></label><label>内存 MB<input id="cfgMemory" type="number" min="32" max="16384" step="1" placeholder="512"></label><label>并发数<input id="cfgConcurrent" type="number" min="1" max="256" step="1" placeholder="2"></label><label>每日调用<input id="cfgDaily" type="number" min="1" max="10000000" step="1" placeholder="500"></label></div></div>
+<details id="advancedConfig"><summary>高级：直接编辑配置 JSON</summary><p class="hint">上方表单与此处 JSON 双向同步。以此处内容为准提交；未知字段会原样保留。</p><label>配置 JSON<textarea id="assistantConfig" class="mono" rows="17" spellcheck="false" required></textarea></label><div class="toolbar"><button id="applyJsonToForm" type="button">用此 JSON 刷新上方表单</button></div></details>
 <div class="toolbar"><button id="saveAssistant" class="primary" type="submit">创建助手</button><button id="previewInheritance" type="button">预览继承结果</button><button id="deactivateAssistant" class="danger" type="button" disabled>停用助手</button></div></form>
 <details><summary>配置字段与继承说明</summary><p class="small"><code>parent_id</code> 指向父助手。其余字段设为 <code>null</code> 或省略表示继承；<code>[]</code> 明确清空工具或路径集合。空字符串提示词会覆盖父提示词。父助手变更会影响后代，保存时由服务端核查影响与权限扩大。</p><p class="small"><code>system_prompt</code>：提示词；<code>tools</code>：工具名数组；<code>readable_roots</code>：只读绝对路径数组；<code>writable_roots</code> 必须为空（可写目录固定为本主体工作区）；<code>sandbox_mode</code>：read-only / workspace-write / danger-full-access。</p><p class="small"><code>max_runtime_seconds</code>：1–3600 秒；<code>max_memory_mb</code>：32–16384 MB；<code>max_concurrent</code>：1–256；<code>daily_calls</code>：1–10000000。根助手未设置的资源限制使用运行时默认值（120 秒、512 MB、2 并发、每日 500 次）。</p><p class="small">继承预览由当前列表计算；实际生效结果、可用工具与沙箱能力以服务端为准。保存使用读取的修订号；冲突后请重新读取，核对后再保存。</p></details>
 <pre id="inheritancePreview" data-private-output hidden></pre></div>
@@ -85,6 +102,7 @@ dialog{width:min(860px,calc(100% - 30px));max-height:90vh;padding:24px;border:1p
 }</textarea></label><button class="primary" type="submit">仅生成预览</button></form><pre id="migrationResult" data-private-output hidden></pre></div></section>
 <section id="tab-account" data-panel="account" hidden><div class="card auth"><h2>修改管理密码</h2><p class="hint">新密码需为 12–256 个字符，首尾不可含空白。修改成功会使全部已有会话失效，随后需重新登录。</p><form id="passwordForm"><label>当前密码<input id="currentPassword" type="password" autocomplete="current-password" maxlength="256" required></label><label>新密码<input id="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="256" required></label><label>再次输入新密码<input id="newPasswordAgain" type="password" autocomplete="new-password" minlength="12" maxlength="256" required></label><button class="primary" type="submit">修改密码并退出</button></form></div></section>
 </div>
+</div>
 </main>
 <dialog id="confirmationDialog" aria-labelledby="confirmationTitle" aria-describedby="confirmationExplanation"><h2 id="confirmationTitle">确认变更</h2><p id="confirmationExplanation"></p><pre id="confirmationDetails"></pre><label><input id="confirmationCheckbox" type="checkbox">我已核对以上内容，并以当前登录管理员身份明确确认本次操作</label><div class="toolbar"><button id="cancelConfirmation" type="button">取消</button><button id="acceptConfirmation" class="primary" type="button" disabled>确认本次操作</button></div></dialog>
 <footer>本页面无外部依赖。管理请求只发往提供此页面的同源 /api 接口。</footer>
@@ -102,10 +120,11 @@ dialog{width:min(860px,calc(100% - 30px));max-height:90vh;padding:24px;border:1p
   };
   const configFields = ['system_prompt','tools','readable_roots','writable_roots',
     'max_runtime_seconds','max_memory_mb','max_concurrent','daily_calls','parent_id','sandbox_mode'];
+  // A new assistant inherits everything by default; runtime defaults apply only at the root.
   const defaultConfig = {
-    system_prompt: '', tools: [], readable_roots: [], writable_roots: [],
-    max_runtime_seconds: 120, max_memory_mb: 512, max_concurrent: 2,
-    daily_calls: 500, parent_id: null, sandbox_mode: 'workspace-write'
+    system_prompt: null, tools: null, readable_roots: null, writable_roots: [],
+    max_runtime_seconds: null, max_memory_mb: null, max_concurrent: null,
+    daily_calls: null, parent_id: null, sandbox_mode: null
   };
   class ApiError extends Error {
     constructor(status, data) {
@@ -225,6 +244,12 @@ dialog{width:min(860px,calc(100% - 30px));max-height:90vh;padding:24px;border:1p
     grid.append(body); wrap.append(grid); container.append(wrap);
     container.prepend(element('p','本次返回 ' + rows.length + ' 项。','small'));
   }
+  function identityCell(name,id) {
+    const node = element('div');
+    node.append(element('div',name));
+    const code = element('div',id,'mono small');
+    node.append(code); return node;
+  }
   function listData(value, key) {
     const rows = Array.isArray(value) ? value : value && value[key];
     if (!Array.isArray(rows)) throw new Error('服务端列表格式不符合约定。'); return rows;
@@ -343,6 +368,7 @@ dialog{width:min(860px,calc(100% - 30px));max-height:90vh;padding:24px;border:1p
     state.selectedAssistant = null; $('assistantEditorTitle').textContent = '新建助手'; $('assistantName').value = '';
     $('assistantId').value = ''; $('assistantRevision').value = ''; $('assistantConfig').value = json(defaultConfig);
     $('saveAssistant').textContent = '创建助手'; $('deactivateAssistant').disabled = true; $('inheritancePreview').hidden = true;
+    formFromConfig(defaultConfig); $('advancedConfig').open = false;
   }
   function invalidateBinding() { state.binding = null; $('saveBinding').disabled = true; $('bindingRevision').textContent = '尚未读取此身份的绑定'; }
   function invalidateSessions() { state.sessions = null; $('createSession').disabled = true; $('sessionsList').replaceChildren(); }
@@ -388,7 +414,7 @@ dialog{width:min(860px,calc(100% - 30px));max-height:90vh;padding:24px;border:1p
   async function refreshAssistants() {
     state.assistants = listData(await api('/api/assistants'),'assistants');
     table('assistantList',['名称 / ID','修订 / 父助手','操作'],state.assistants,item => [
-      element('span',item.name + '\n' + item.assistant_id),String(item.revision) + ' / ' + (item.config.parent_id || '无'),
+      identityCell(item.name,item.assistant_id),String(item.revision) + ' / ' + (item.config.parent_id || '无'),
       action('读取 / 编辑',async () => { await editAssistant(item.assistant_id); status('已读取助手配置。'); })
     ],'尚无助手，请创建。');
     for (const select of all('[data-assistant-select]')) {
@@ -396,13 +422,103 @@ dialog{width:min(860px,calc(100% - 30px));max-height:90vh;padding:24px;border:1p
       selectOptions(select.id,state.assistants,'请选择助手',item => item.assistant_id,item => item.name + ' · ' + item.assistant_id);
       if (previous !== select.value) select.dispatchEvent(new Event('change',{bubbles:true}));
     }
+    refreshParentOptions();
   }
+  function refreshParentOptions() { fillParentOptions($('cfgParent').value); }
   async function editAssistant(id) {
     const item = await api('/api/assistants/' + enc(id)); state.selectedAssistant = item;
     $('assistantEditorTitle').textContent = '编辑助手'; $('assistantName').value = item.name;
     $('assistantId').value = item.assistant_id; $('assistantRevision').value = item.revision;
     $('assistantConfig').value = json(item.config); $('saveAssistant').textContent = '保存助手';
     $('deactivateAssistant').disabled = false; $('inheritancePreview').hidden = true;
+    formFromConfig(item.config);
+  }
+  const knownTools = [
+    ['shell','受控命令'],['http_get','受控 HTTP'],['file_read','读取文件'],
+    ['memory_propose','提议记忆'],['memory_export','导出记忆'],['memory_forget','遗忘记忆'],
+    ['render_docx','渲染 DOCX']
+  ];
+  const numericFields = [['cfgRuntime','max_runtime_seconds'],['cfgMemory','max_memory_mb'],
+    ['cfgConcurrent','max_concurrent'],['cfgDaily','daily_calls']];
+  // The JSON textarea stays authoritative on submit; the form is an editing layer over it.
+  function buildToolChecks() {
+    const container = $('cfgTools');
+    for (const [name,label] of knownTools) {
+      const wrap = element('label'); const box = element('input');
+      box.type = 'checkbox'; box.id = 'cfgTool-' + name; box.value = name;
+      wrap.append(box,element('span',label),element('small',name));
+      container.append(wrap);
+    }
+  }
+  function fillParentOptions(selected) {
+    const select = $('cfgParent'); select.replaceChildren();
+    const none = element('option','无父助手（根助手）'); none.value = ''; select.append(none);
+    for (const item of state.assistants) {
+      if (state.selectedAssistant && item.assistant_id === state.selectedAssistant.assistant_id) continue;
+      const option = element('option',item.name + ' · ' + item.assistant_id);
+      option.value = item.assistant_id; select.append(option);
+    }
+    select.value = Array.from(select.options).some(option => option.value === selected) ? selected : '';
+  }
+  function formFromConfig(config) {
+    const value = config && typeof config === 'object' ? config : {};
+    fillParentOptions(value.parent_id || '');
+    const promptInherited = value.system_prompt === null || value.system_prompt === undefined;
+    $('cfgPromptInherit').checked = promptInherited;
+    $('cfgPrompt').value = promptInherited ? '' : String(value.system_prompt);
+    $('cfgPrompt').disabled = promptInherited;
+    const toolsInherited = value.tools === null || value.tools === undefined;
+    $('cfgToolsInherit').checked = toolsInherited;
+    const tools = Array.isArray(value.tools) ? value.tools : [];
+    const extra = [];
+    for (const [name] of knownTools) {
+      const box = $('cfgTool-' + name); box.checked = tools.includes(name); box.disabled = toolsInherited;
+    }
+    for (const name of tools) if (!knownTools.some(([known]) => known === name)) extra.push(name);
+    $('cfgToolsExtra').value = extra.join(', '); $('cfgToolsExtra').disabled = toolsInherited;
+    const rootsInherited = value.readable_roots === null || value.readable_roots === undefined;
+    $('cfgRootsInherit').checked = rootsInherited;
+    $('cfgRoots').value = Array.isArray(value.readable_roots) ? value.readable_roots.join('\n') : '';
+    $('cfgRoots').disabled = rootsInherited;
+    $('cfgSandbox').value = value.sandbox_mode || '';
+    const limitsInherited = numericFields.every(([,key]) => value[key] === null || value[key] === undefined);
+    $('cfgLimitsInherit').checked = limitsInherited;
+    for (const [id,key] of numericFields) {
+      $(id).value = value[key] === null || value[key] === undefined ? '' : String(value[key]);
+      $(id).disabled = limitsInherited;
+    }
+  }
+  function configFromForm() {
+    // Preserve unknown keys so an advanced edit is never silently dropped by the form.
+    let base = {};
+    try { const parsed = JSON.parse($('assistantConfig').value); if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) base = parsed; }
+    catch (_) { base = {}; }
+    const result = {...base};
+    result.parent_id = $('cfgParent').value || null;
+    result.system_prompt = $('cfgPromptInherit').checked ? null : $('cfgPrompt').value;
+    if ($('cfgToolsInherit').checked) result.tools = null;
+    else {
+      const picked = knownTools.filter(([name]) => $('cfgTool-' + name).checked).map(([name]) => name);
+      const extra = $('cfgToolsExtra').value.split(',').map(item => item.trim()).filter(Boolean);
+      result.tools = Array.from(new Set([...picked,...extra]));
+    }
+    result.readable_roots = $('cfgRootsInherit').checked ? null
+      : $('cfgRoots').value.split(/\r?\n/).map(item => item.trim()).filter(Boolean);
+    result.sandbox_mode = $('cfgSandbox').value || null;
+    for (const [id,key] of numericFields) {
+      const raw = $(id).value.trim();
+      result[key] = $('cfgLimitsInherit').checked || raw === '' ? null : Number(raw);
+    }
+    if (!Array.isArray(result.writable_roots)) result.writable_roots = [];
+    return result;
+  }
+  function syncFormToJson() {
+    $('assistantConfig').value = json(configFromForm());
+    $('inheritancePreview').hidden = true;
+  }
+  function syncJsonToForm() {
+    formFromConfig(objectJson('assistantConfig','助手配置'));
+    $('inheritancePreview').hidden = true;
   }
   function previewConfig() {
     const raw = objectJson('assistantConfig','助手配置'); const unknown = Object.keys(raw).filter(name => !configFields.includes(name));
@@ -636,6 +752,22 @@ dialog{width:min(860px,calc(100% - 30px));max-height:90vh;padding:24px;border:1p
   $('artifactHashConfirmed').addEventListener('change',updateArtifactHashes);
   $('artifactRevision').addEventListener('input',() => { $('artifactHashConfirmed').checked = false; updateArtifactHashes(); });
   $('assistantConfig').addEventListener('input',() => { $('inheritancePreview').hidden = true; });
+  buildToolChecks();
+  for (const id of ['cfgParent','cfgSandbox','cfgPrompt','cfgToolsExtra','cfgRoots']) $(id).addEventListener('change',syncFormToJson);
+  for (const [id] of numericFields) $(id).addEventListener('change',syncFormToJson);
+  for (const [name] of knownTools) $('cfgTool-' + name).addEventListener('change',syncFormToJson);
+  $('cfgLimitsInherit').addEventListener('change',() => {
+    const inherited = $('cfgLimitsInherit').checked;
+    for (const [id] of numericFields) $(id).disabled = inherited;
+    syncFormToJson();
+  });
+  $('cfgPromptInherit').addEventListener('change',() => { $('cfgPrompt').disabled = $('cfgPromptInherit').checked; syncFormToJson(); });
+  $('cfgRootsInherit').addEventListener('change',() => { $('cfgRoots').disabled = $('cfgRootsInherit').checked; syncFormToJson(); });
+  $('cfgToolsInherit').addEventListener('change',() => {
+    const inherited = $('cfgToolsInherit').checked;
+    for (const [name] of knownTools) $('cfgTool-' + name).disabled = inherited;
+    $('cfgToolsExtra').disabled = inherited; syncFormToJson();
+  });
   onClick('checkStatusButton',checkService);
   onSubmit('setupForm',async () => {
     const password = $('setupPassword').value; validateNewPassword(password,$('setupPasswordAgain').value);
@@ -660,8 +792,10 @@ dialog{width:min(860px,calc(100% - 30px));max-height:90vh;padding:24px;border:1p
   });
   onClick('refreshAssistants',refreshAssistants,'已刷新助手列表。');
   onClick('newAssistant',async () => { resetAssistantEditor(); $('assistantName').focus(); },'可填写新助手配置。');
-  onClick('previewInheritance',async () => previewConfig(),'继承预览已更新。');
+  onClick('previewInheritance',async () => { syncFormToJson(); previewConfig(); },'继承预览已更新。');
+  onClick('applyJsonToForm',syncJsonToForm,'已用 JSON 刷新表单。');
   onSubmit('assistantForm',async () => {
+    syncFormToJson();
     const selected = state.selectedAssistant; const payload = {name:requiredText('assistantName','助手名称'),config:objectJson('assistantConfig','助手配置')};
     if (selected) payload.expected_revision = selected.revision;
     const result = await mutate(selected ? '/api/assistants/' + enc(selected.assistant_id) : '/api/assistants',selected ? 'PUT' : 'POST',payload,selected);

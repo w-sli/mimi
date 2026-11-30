@@ -255,3 +255,78 @@ def test_binding_editor_submits_monotonic_unbound_revision(tmp_path):
     assert mutation["method"] == "PUT" and mutation["payload"]["expected_revision"] == 2
     assert all(path.startswith("/api/bindings/state?") for path in data["calls"]
                if isinstance(path, str))
+
+
+def test_new_assistant_defaults_inherit_rather_than_baking_in_runtime_limits():
+    """A child must submit null limits; hardcoded defaults silently overrode the parent."""
+    html = CONSOLE.read_text(encoding="utf-8")
+    match = re.search(r"const defaultConfig = \{(.*?)\};", html, re.S)
+    assert match is not None
+    body = match.group(1)
+    for key in ("system_prompt", "tools", "readable_roots", "max_runtime_seconds",
+                "max_memory_mb", "max_concurrent", "daily_calls", "sandbox_mode"):
+        assert re.search(rf"{key}: null", body), key
+    # writable_roots stays an explicit empty list: it is never inherited.
+    assert "writable_roots: []" in body
+
+
+def test_assistant_form_and_json_stay_in_sync_both_ways():
+    html = CONSOLE.read_text(encoding="utf-8")
+    script = _script_source()
+    # The structured form is an editing layer; the JSON textarea remains authoritative.
+    for name in ("formFromConfig", "configFromForm", "syncFormToJson", "syncJsonToForm"):
+        assert f"function {name}(" in script, name
+    assert "syncFormToJson();\n    const selected = state.selectedAssistant;" in script
+    # Unknown keys must survive a form edit instead of being dropped.
+    assert "const result = {...base};" in script
+    # Inherited limits must serialize to null, never NaN from an empty input.
+    assert "$('cfgLimitsInherit').checked || raw === '' ? null : Number(raw)" in script
+    for element_id in ("cfgPromptInherit", "cfgToolsInherit", "cfgRootsInherit", "cfgLimitsInherit"):
+        assert f'id="{element_id}"' in html, element_id
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is unavailable for a behavior check")
+def test_config_from_form_emits_null_for_inherited_fields(tmp_path):
+    """Exercise the real serializer: inherited fields null, picked tools deduplicated."""
+    script = _script_source()
+    harness = "\n".join([
+        "const values = {assistantConfig:'{\"future_field\":{\"a\":1}}', cfgParent:'parent1',",
+        "  cfgPrompt:'hello', cfgToolsExtra:'custom, custom ,other', cfgRoots:'/a\\n/b\\n', cfgSandbox:'read-only',",
+        "  cfgRuntime:'', cfgMemory:'256', cfgConcurrent:'', cfgDaily:''};",
+        "const checked = {cfgPromptInherit:false, cfgToolsInherit:false, cfgRootsInherit:false,",
+        "  cfgLimitsInherit:false, 'cfgTool-shell':true, 'cfgTool-render_docx':true};",
+        "function $(id) { return {value: values[id] ?? '', checked: !!checked[id]}; }",
+        "const json = v => JSON.stringify(v, null, 2);",
+        "const knownTools = [['shell',''],['http_get',''],['file_read',''],['memory_propose',''],",
+        "  ['memory_export',''],['memory_forget',''],['render_docx','']];",
+        "const numericFields = [['cfgRuntime','max_runtime_seconds'],['cfgMemory','max_memory_mb'],",
+        "  ['cfgConcurrent','max_concurrent'],['cfgDaily','daily_calls']];",
+        _function_source(script, "configFromForm"),
+        "const out = configFromForm();",
+        "checked.cfgLimitsInherit = true; checked.cfgToolsInherit = true;",
+        "const inherited = configFromForm();",
+        "console.log(JSON.stringify({out, inherited}));",
+    ])
+    path = tmp_path / "config-form.js"
+    path.write_text(harness, encoding="utf-8")
+    result = subprocess.run(["node", str(path)], capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stderr[-2000:]
+    data = json.loads(result.stdout)
+    out = data["out"]
+    assert out["parent_id"] == "parent1" and out["system_prompt"] == "hello"
+    assert out["tools"] == ["shell", "render_docx", "custom", "other"]
+    assert out["readable_roots"] == ["/a", "/b"]
+    assert out["max_memory_mb"] == 256 and out["max_runtime_seconds"] is None
+    assert out["future_field"] == {"a": 1}, "unknown keys must be preserved"
+    assert out["writable_roots"] == []
+    inherited = data["inherited"]
+    assert inherited["tools"] is None
+    for key in ("max_runtime_seconds", "max_memory_mb", "max_concurrent", "daily_calls"):
+        assert inherited[key] is None, key
+
+
+def test_active_nav_state_outranks_the_generic_button_hover_rule():
+    """White-on-light nav text was unreadable because hover overrode the active tab."""
+    html = CONSOLE.read_text(encoding="utf-8")
+    assert "nav button:hover:not(:disabled):not([aria-current=page])" in html
+    assert "nav button[aria-current=page]:hover:not(:disabled)" in html
