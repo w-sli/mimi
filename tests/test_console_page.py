@@ -197,8 +197,11 @@ def test_global_owner_buttons_reach_the_put_endpoint():
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "global-owners.js"
         path.write_text(harness, encoding="utf-8")
-        add = subprocess.run(["node", str(path)], capture_output=True, text=True, timeout=60)
-        cancel = subprocess.run(["node", str(path)], capture_output=True, text=True, timeout=60,
+        # The cancel run deliberately narrows PATH; resolve node first so a
+        # runner-installed node outside /usr/bin still executes.
+        node = shutil.which("node") or "node"
+        add = subprocess.run([node, str(path)], capture_output=True, text=True, timeout=60)
+        cancel = subprocess.run([node, str(path)], capture_output=True, text=True, timeout=60,
                                 env={"PATH": "/usr/bin:/bin", "HARNESS_CANCEL": "1"})
     assert add.returncode == 0, add.stderr[-2000:]
     result = json.loads(add.stdout)
